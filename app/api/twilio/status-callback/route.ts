@@ -13,7 +13,7 @@
 // retry storm over a row we can't find helps nobody. The one exception is a
 // failed signature check, which is a 403.
 
-import { missingTwilioTokenPolicy } from '@/lib/twilioWebhookAuth'
+import { missingTwilioTokenPolicy, twilioSignedUrlCandidates, twilioSignatureValid } from '@/lib/twilioWebhookAuth'
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { normalizeLogNumber, type MessageStatus } from '@/lib/messageLog'
@@ -65,11 +65,9 @@ export async function POST(req: NextRequest) {
   const authToken = process.env.TWILIO_AUTH_TOKEN
   if (authToken) {
     const sig = req.headers.get('x-twilio-signature') ?? ''
-    const url = process.env.TWILIO_STATUS_CALLBACK_URL
-      ?? `${process.env.NEXT_PUBLIC_BASE_URL ?? 'https://streetmenu.vercel.app'}/api/twilio/status-callback`
+    const urls = twilioSignedUrlCandidates('/api/twilio/status-callback', new URL(req.url).search, process.env.TWILIO_STATUS_CALLBACK_URL)
     try {
-      const twilio = (await import('twilio')).default
-      if (!twilio.validateRequest(authToken, sig, url, params)) {
+      if (!(await twilioSignatureValid(authToken, sig, urls, params))) {
         console.warn('[twilio-status] signature validation FAILED — request rejected.')
         return new NextResponse(EMPTY_TWIML, { status: 403, headers: TWIML_HEADERS })
       }

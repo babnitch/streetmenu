@@ -13,8 +13,9 @@ import { sendWhatsApp, getLangByPhone, pickLang } from '@/lib/whatsapp'
 import { writeAudit } from '@/lib/audit'
 import { moduleInfo, modulesFor, type ModuleSubject } from '@/lib/modules'
 import { switchModule } from '@/lib/modulesServer'
+import { SITE_URL } from '@/lib/siteUrl'
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL ?? 'https://streetmenu.vercel.app'
+const BASE_URL = SITE_URL
 
 export type RequestResult =
   | { ok: true; id: string; alreadyPending: boolean }

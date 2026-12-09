@@ -11,7 +11,7 @@ export type LegalInfo = Partial<Record<LegalField, string>>
 
 export const LEGAL_LABELS: Record<LegalField, { fr: string; en: string; hint?: string }> = {
   company_name:     { fr: 'Nom de la société', en: 'Company name' },
-  company_number:   { fr: 'N° d\'immatriculation (RCCM / IDE…)', en: 'Registration number' },
+  company_number:   { fr: 'N° d\'immatriculation (Company no.)', en: 'Company no.' },
   company_address:  { fr: 'Adresse', en: 'Address' },
   contact_email:    { fr: 'E-mail de contact', en: 'Contact e-mail' },
   contact_phone:    { fr: 'Téléphone de contact', en: 'Contact phone', hint: '+237…' },
@@ -41,14 +41,23 @@ export function validateLegalInfo(raw: unknown): LegalValidation {
   return { ok: true, info }
 }
 
-// "Tchop & Ndjoka est un nom commercial de X, n° Y, Z · e-mail · phone" —
-// only the parts that are set; '' when there is no company name.
+// Footer line, from Admin → Plateforme → Infos légales:
+// "Tchop & Ndjoka est un service de Kamit Ltd · address · Company no. N ·
+// phone · e-mail" — only the parts that are set; nothing without a company
+// name. The phone and e-mail come with their link.
+export type LegalPart = { text: string; href?: string }
+export function legalParts(i: LegalInfo, locale: 'fr' | 'en'): LegalPart[] {
+  if (!i.company_name) return []
+  const parts: LegalPart[] = [{ text: locale === 'fr' ? `Tchop & Ndjoka est un service de ${i.company_name}` : `Tchop & Ndjoka is a service of ${i.company_name}` }]
+  if (i.company_address) parts.push({ text: i.company_address })
+  if (i.company_number) parts.push({ text: `Company no. ${i.company_number}` })
+  if (i.contact_phone) parts.push({ text: i.contact_phone, href: `tel:${i.contact_phone.replace(/[^\d+]/g, '')}` })
+  if (i.contact_email) parts.push({ text: i.contact_email, href: `mailto:${i.contact_email}` })
+  return parts
+}
+
 export function legalLine(i: LegalInfo, locale: 'fr' | 'en'): string {
-  if (!i.company_name) return ''
-  const who = [i.company_name, i.company_number ? `${locale === 'fr' ? 'n°' : 'no.'} ${i.company_number}` : '', i.company_address ?? '']
-    .filter(Boolean).join(', ')
-  const head = locale === 'fr' ? `Tchop & Ndjoka est un nom commercial de ${who}` : `Tchop & Ndjoka is a trading name of ${who}`
-  return [head, i.contact_email, i.contact_phone].filter(Boolean).join(' · ')
+  return legalParts(i, locale).map(p => p.text).join(' · ')
 }
 
 export const waLink = (phone: string, text?: string) =>

@@ -1,4 +1,4 @@
-import { missingTwilioTokenPolicy } from '@/lib/twilioWebhookAuth'
+import { missingTwilioTokenPolicy, twilioSignedUrlCandidates, twilioSignatureValid } from '@/lib/twilioWebhookAuth'
 import { parseBotPauseCommand, formatPauseEnd } from '@/lib/ordersPause'
 import { setOrdersPause } from '@/lib/ordersPauseServer'
 import { cityCentre, registeredText } from '@/lib/restaurantSignup'
@@ -25,6 +25,7 @@ import {
   type OrderingCustomer,
 } from '@/lib/whatsapp/ordering'
 import { formatFCFA } from '@/lib/money'
+import { SITE_URL } from '@/lib/siteUrl'
 
 export const dynamic = 'force-dynamic'
 // A payment step does a dozen DB round-trips plus a PawaPay call (itself
@@ -325,7 +326,7 @@ function categoryPrompt(lang: Lang): string {
     lang)
 }
 
-const BASE_URL = 'https://streetmenu.vercel.app'
+const BASE_URL = SITE_URL
 
 // ── Media helpers ─────────────────────────────────────────────────────────────
 async function downloadTwilioMedia(mediaUrl: string): Promise<{ buffer: Buffer; contentType: string } | null> {
@@ -509,11 +510,9 @@ export async function POST(req: NextRequest) {
   const authToken = process.env.TWILIO_AUTH_TOKEN
   if (authToken) {
     const sig = req.headers.get('x-twilio-signature') ?? ''
-    const url = process.env.TWILIO_WEBHOOK_URL
-      ?? `${process.env.NEXT_PUBLIC_BASE_URL ?? 'https://streetmenu.vercel.app'}/api/whatsapp/incoming`
+    const urls = twilioSignedUrlCandidates('/api/whatsapp/incoming', new URL(req.url).search, process.env.TWILIO_WEBHOOK_URL)
     try {
-      const twilio = (await import('twilio')).default
-      const valid = twilio.validateRequest(authToken, sig, url, params)
+      const valid = await twilioSignatureValid(authToken, sig, urls, params)
       if (!valid) {
         console.warn('[whatsapp] Twilio signature validation FAILED — request rejected.')
         return new NextResponse(EMPTY_TWIML, { status: 403, headers: TWIML_HEADERS })

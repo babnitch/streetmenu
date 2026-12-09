@@ -7,6 +7,7 @@ import {
 import { settleDeposit } from '@/lib/payments-settle'
 import { settlePayoutTest } from '@/lib/payoutTests'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
+import { SITE_URL } from '@/lib/siteUrl'
 
 export const dynamic = 'force-dynamic'
 
@@ -132,7 +133,7 @@ export async function POST(req: NextRequest) {
 // the state /send requires. Nothing is lost — fix the cause and re-POST the
 // route to fan out.
 async function triggerBroadcastFanOut(broadcastId: string): Promise<void> {
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL ?? 'https://streetmenu.vercel.app'
+  const baseUrl = SITE_URL
   const internalSecret = process.env.INTERNAL_API_SECRET
   if (!internalSecret) {
     // Checked BEFORE the call so the log names the real cause. Calling

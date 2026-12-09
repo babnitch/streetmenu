@@ -8,6 +8,7 @@ import { sendWhatsApp, normalizeLang, pickLang, type Lang, type SendOptions } fr
 import { categoryLabelBilingual } from '@/lib/categoryLabels'
 import { formatEventWhen } from '@/lib/eventDate'
 import { formatFCFA } from '@/lib/money'
+import { SITE_URL } from '@/lib/siteUrl'
 
 // ── Constants ───────────────────────────────────────────────────────────────
 
@@ -22,7 +23,7 @@ const MAX_PER_EVENT_NOTIFICATION = 100
 const BATCH_SIZE = 20            // sent per Promise.allSettled wave
 const BATCH_DELAY_MS = 1000      // sleep between waves → 20/sec ≈ 1200/min
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL ?? 'https://streetmenu.vercel.app'
+const BASE_URL = SITE_URL
 
 // ── Types ───────────────────────────────────────────────────────────────────
 

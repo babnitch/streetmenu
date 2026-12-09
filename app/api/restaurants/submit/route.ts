@@ -10,10 +10,11 @@ import { cityCentre, acceptPosition, registeredText } from '@/lib/restaurantSign
 import { getRefData } from '@/lib/refDataServer'
 import { chooseCity, chooseCuisine, recordProposal } from '@/lib/refChoice'
 import { RESTAURANT_PHOTO_REQUIRED_TEXT } from '@/lib/pictureRequired'
+import { SITE_URL } from '@/lib/siteUrl'
 
 export const dynamic = 'force-dynamic'
 
-const BASE_URL = 'https://streetmenu.vercel.app'
+const BASE_URL = SITE_URL
 
 // Uploads come back from /api/upload/image as Supabase storage public URLs;
 // anything else counts as no photo.

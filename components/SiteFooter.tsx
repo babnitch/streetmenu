@@ -9,7 +9,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useBi, useLanguage } from '@/lib/languageContext'
 import { usePlatformInfo } from '@/lib/usePlatformInfo'
-import { legalLine, waLink } from '@/lib/legalInfo'
+import { legalParts, waLink } from '@/lib/legalInfo'
 import { openAddSheet } from '@/components/AddSheet'
 
 // Not on the pro, admin and staff tools.
@@ -31,7 +31,7 @@ export default function SiteFooter() {
   const claim = info?.support_whatsapp
     ? waLink(info.support_whatsapp, bi('Bonjour, je suis le propriétaire d\'un restaurant listé sur Tchop & Ndjoka.', 'Hello, I own a restaurant listed on Tchop & Ndjoka.'))
     : null
-  const line = info ? legalLine(info, locale === 'en' ? 'en' : 'fr') : ''
+  const legal = info ? legalParts(info, locale === 'en' ? 'en' : 'fr') : []
   const A = ({ href, children }: { href: string; children: React.ReactNode }) => (
     <Link href={href} className="hover:text-ink-primary hover:underline">{children}</Link>
   )
@@ -79,7 +79,16 @@ export default function SiteFooter() {
             </div>
           )}
         </div>
-        {line && <p className="mt-6 pt-4 border-t border-divider text-xs text-ink-tertiary leading-relaxed">{line}</p>}
+        {legal.length > 0 && (
+          <p className="mt-6 pt-4 border-t border-divider text-xs text-ink-tertiary leading-relaxed">
+            {legal.map((p, i) => (
+              <span key={i}>
+                {i > 0 && ' · '}
+                {p.href ? <a href={p.href} className="hover:text-ink-primary hover:underline">{p.text}</a> : p.text}
+              </span>
+            ))}
+          </p>
+        )}
       </div>
     </footer>
   )

@@ -65,6 +65,7 @@ import { isEventOrganizer } from '@/lib/eventAuth'
 import { isPastEvent, PAST_EVENT_MESSAGE_FR, PAST_EVENT_MESSAGE_EN, EVENT_DATE_COLUMNS, formatEventDates, formatEventWhen, isMultiDay, resolveBookingDay, todayISO } from '@/lib/eventDate'
 import { formatAmount, formatFCFA } from '@/lib/money'
 import { eventCommissionRate, ticketCommission } from '@/lib/commission'
+import { SITE_URL } from '@/lib/siteUrl'
 
 // Every send from this module is a reply in the WhatsApp bot conversation,
 // so it lands in the message log as 'bot_reply' unless the call site says
@@ -3245,7 +3246,7 @@ async function finalizeRestaurantWhatsappOrder(opts: {
 // Public URL used in WhatsApp deep links. Mirrors the constant in
 // app/api/whatsapp/incoming/route.ts — kept local so this module is
 // self-contained.
-const BASE_URL = 'https://streetmenu.vercel.app'
+const BASE_URL = SITE_URL
 
 type ManualPaymentMethod = 'cash' | 'mtn_momo' | 'orange_money'
 const MANUAL_METHOD_LABEL: Record<ManualPaymentMethod, { fr: string; en: string }> = {

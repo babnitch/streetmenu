@@ -12,6 +12,7 @@
 
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { RETRYABLE_CONTEXTS } from '@/lib/messageRetry'
+import { SITE_URL } from '@/lib/siteUrl'
 
 // Bodies are kept for the admin log preview and for debugging a failed
 // send; the full text is rarely needed and some of it is PII, so we store
@@ -150,7 +151,7 @@ export async function logMessage(input: LogInput): Promise<string | null> {
 export function statusCallbackUrl(): string | null {
   const explicit = process.env.TWILIO_STATUS_CALLBACK_URL
   if (explicit) return explicit
-  const base = process.env.NEXT_PUBLIC_BASE_URL ?? 'https://streetmenu.vercel.app'
+  const base = SITE_URL
   // A localhost base would make Twilio reject the create call outright
   // (error 21609 — invalid StatusCallback URL), so skip it in dev.
   if (/localhost|127\.0\.0\.1/.test(base)) return null

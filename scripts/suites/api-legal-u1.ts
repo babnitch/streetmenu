@@ -8,7 +8,7 @@ import { assert, assertEq, step, finish } from '../testkit/assert'
 import { api, adminCookie, customerCookie, staffCookie } from '../testkit/session'
 import { makeCustomer } from '../testkit/fixtures'
 import { teardown } from '../testkit/ledger'
-import { legalLine, validateLegalInfo } from '../../lib/legalInfo'
+import { legalLine, legalParts, validateLegalInfo } from '../../lib/legalInfo'
 
 const SUITE = 'api-legal-u1'
 
@@ -16,9 +16,11 @@ async function main(): Promise<void> {
   try {
     await step('the legal line shows only what is set', () => {
       assertEq(legalLine({}, 'fr'), '', 'no company → nothing')
-      assertEq(legalLine({ company_name: 'TN SARL', company_number: 'RC/YAO/2026/B/1', company_address: 'Yaoundé', contact_email: 'a@b.cm', contact_phone: '+237600000000' }, 'fr'),
-        'Tchop & Ndjoka est un nom commercial de TN SARL, n° RC/YAO/2026/B/1, Yaoundé · a@b.cm · +237600000000', 'FR full')
-      assertEq(legalLine({ company_name: 'TN SARL' }, 'en'), 'Tchop & Ndjoka is a trading name of TN SARL', 'EN, name only')
+      assertEq(legalLine({ company_name: 'Kamit Ltd', company_number: '12345678', company_address: '1 High St, London', contact_email: 'contact@tchopndjoka.com', contact_phone: '+447000000000' }, 'fr'),
+        'Tchop & Ndjoka est un service de Kamit Ltd · 1 High St, London · Company no. 12345678 · +447000000000 · contact@tchopndjoka.com', 'FR full, in order')
+      assertEq(legalLine({ company_name: 'Kamit Ltd' }, 'en'), 'Tchop & Ndjoka is a service of Kamit Ltd', 'EN, name only')
+      assertEq(legalParts({ company_name: 'Kamit Ltd', contact_email: 'contact@tchopndjoka.com', contact_phone: '+44 7000 000000' }, 'fr').map(p => p.href ?? ''),
+        ['', 'tel:+447000000000', 'mailto:contact@tchopndjoka.com'], 'phone and e-mail links')
       assert(!validateLegalInfo({ instagram: 'http://insta' }).ok, 'http link refused')
       assertEq(validateLegalInfo({ contact_phone: '+237 6 00 00 00 00', tiktok: '' }), { ok: true, info: { contact_phone: '+237600000000' } }, 'spaces removed, empty dropped')
     })

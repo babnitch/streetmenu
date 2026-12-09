@@ -3,8 +3,9 @@
 // point at the mobile sections of Mon compte.
 
 import { pickLang, type Lang } from '@/lib/whatsapp'
+import { SITE_URL } from '@/lib/siteUrl'
 
-export const SITE_URL = (process.env.NEXT_PUBLIC_BASE_URL ?? 'https://streetmenu.vercel.app').replace(/\/$/, '')
+export { SITE_URL }
 
 export const ORDERS_URL = `${SITE_URL}/account?tab=orders`
 export const BOOKINGS_URL = `${SITE_URL}/account?tab=bookings`

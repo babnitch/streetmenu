@@ -20,10 +20,11 @@ import { samePhone } from '@/lib/phone'
 import { claimCodeSend, markCodeSendFailed } from '@/lib/authCodes'
 import { formatEventDates, formatEventDay, isMultiDay, EVENT_DATE_COLUMNS } from '@/lib/eventDate'
 import { formatAmount } from '@/lib/money'
+import { SITE_URL } from '@/lib/siteUrl'
 
 export const FALLBACK_ERROR_CODES = new Set(['63016', '63015'])
 const STALE_MS = 30 * 60 * 1000
-const BASE_URL = 'https://streetmenu.vercel.app'
+const BASE_URL = SITE_URL
 
 export type FallbackOutcome = 'sent' | 'skipped' | 'failed'
 
