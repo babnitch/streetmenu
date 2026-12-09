@@ -21,6 +21,8 @@ async function main(): Promise<void> {
       assertEq(legalLine({ company_name: 'Kamit Ltd' }, 'en'), 'Tchop & Ndjoka is a service of Kamit Ltd', 'EN, name only')
       assertEq(legalParts({ company_name: 'Kamit Ltd', contact_email: 'contact@tchopndjoka.com', contact_phone: '+44 7000 000000' }, 'fr').map(p => p.href ?? ''),
         ['', 'tel:+447000000000', 'mailto:contact@tchopndjoka.com'], 'phone and e-mail links')
+      assertEq(legalLine({ company_name: 'Kamit Limited', company_number: '09153710', company_registered_in: 'England and Wales', company_address: '80 Coleman Street, London, EC2R 5BJ, England', vat_number: 'GB201192266' }, 'fr'),
+        'Tchop & Ndjoka est un service de Kamit Limited · 80 Coleman Street, London, EC2R 5BJ, England · Company no. 09153710 (England and Wales) · TVA GB201192266', 'registered in + VAT')
       assert(!validateLegalInfo({ instagram: 'http://insta' }).ok, 'http link refused')
       assertEq(validateLegalInfo({ contact_phone: '+237 6 00 00 00 00', tiktok: '' }), { ok: true, info: { contact_phone: '+237600000000' } }, 'spaces removed, empty dropped')
     })
