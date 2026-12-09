@@ -26,6 +26,21 @@ const nextConfig = {
   // same header key. A new deploy must surface immediately for HTML pages
   // (otherwise users see stale chunks pointing at non-existent JS) but the
   // hashed _next/static/* artifacts are safe to cache forever.
+  // Old address → new domain, PAGES ONLY (308, path + query kept). /api/*
+  // keeps answering on both hosts for good: Twilio webhooks, PawaPay
+  // callbacks, pg_cron jobs and status callbacks may still use the old URL
+  // (a redirect would drop their signature / Authorization header).
+  // _next/* is left alone so an already-open old tab can finish loading.
+  // Same hosts as lib/siteUrl.ts.
+  async redirects() {
+    return [{
+      source: '/:path((?!api(?:/|$)|_next/).*)',
+      has: [{ type: 'host', value: 'streetmenu.vercel.app' }],
+      destination: 'https://www.tchopndjoka.com/:path',
+      permanent: true,
+    }]
+  },
+
   async headers() {
     // Defense-in-depth headers applied to every response. The CSP allow-list
     // covers the third-party origins we actually use:
