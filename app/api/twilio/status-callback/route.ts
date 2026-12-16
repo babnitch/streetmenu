@@ -5,7 +5,7 @@
 //   queued → sent → undelivered           (reachable number, message dropped)
 //   queued → failed                       (rejected outright)
 //
-// We match the row by MessageSid and update it in place. The StatusCallback
+// We match the row by MessageSid and update it in place (lib/messageStatus.ts). The StatusCallback
 // URL is set per-message in lib/whatsapp.ts / lib/sms.ts (see
 // statusCallbackUrl in lib/messageLog.ts).
 //
@@ -15,10 +15,8 @@
 
 import { missingTwilioTokenPolicy, twilioSignedUrlCandidates, twilioSignatureValid } from '@/lib/twilioWebhookAuth'
 import { NextRequest, NextResponse } from 'next/server'
-import { supabaseAdmin } from '@/lib/supabaseAdmin'
-import { normalizeLogNumber, type MessageStatus } from '@/lib/messageLog'
-import { requeueFromStatusCallback } from '@/lib/messageRetry'
-import { smsFallbackForLog } from '@/lib/smsFallback'
+import { type MessageStatus } from '@/lib/messageLog'
+import { applyDeliveryStatus } from '@/lib/messageStatus'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -45,13 +43,6 @@ const STATUS_MAP: Record<string, MessageStatus> = {
   read:        'read',
   failed:      'failed',
   undelivered: 'undelivered',
-}
-
-// Delivery is monotonic: Twilio can deliver callbacks out of order, and a
-// late 'sent' arriving after 'delivered' must not walk the row backwards.
-// Terminal states (failed/undelivered) always win — they carry the error.
-const RANK: Record<MessageStatus, number> = {
-  queued: 0, sent: 1, delivered: 2, read: 3, failed: 4, undelivered: 4,
 }
 
 export async function POST(req: NextRequest) {
@@ -92,83 +83,21 @@ export async function POST(req: NextRequest) {
     return ok()
   }
 
-  try {
-    const { data: existing } = await supabaseAdmin
-      .from('message_log')
-      .select('id, status')
-      .eq('twilio_sid', sid)
-      .maybeSingle()
-
-    const errorCode = params['ErrorCode'] || null
-    // Twilio sends Price as a negative string ("-0.00790") once billing has
-    // settled; it's absent on the earlier callbacks for the same message.
-    const priceRaw  = params['Price']
-    const price     = priceRaw !== undefined && priceRaw !== '' ? Number(priceRaw) : null
-
-    const patch: Record<string, unknown> = {
-      status,
-      status_updated_at: new Date().toISOString(),
-    }
-    if (errorCode) {
-      patch.error_code = errorCode
-      // Twilio only sends the numeric code here. ErrorMessage is present on
-      // some callbacks; when it isn't, the code alone is enough to look up.
-      patch.error_message = params['ErrorMessage'] || `Twilio error ${errorCode}`
-    }
-    if (price !== null && Number.isFinite(price)) patch.cost = Math.abs(price)
-
-    if (!existing) {
-      // No row: the send predates this feature, or the insert failed. Create
-      // a stub so the delivery receipt (and its cost) isn't lost. Channel is
-      // inferred from the `whatsapp:` prefix Twilio echoes back.
-      const to = params['To'] ?? ''
-      await supabaseAdmin.from('message_log').insert({
-        twilio_sid:  sid,
-        direction:   'outbound',
-        channel:     /^whatsapp:/i.test(to) ? 'whatsapp' : 'sms',
-        from_number: normalizeLogNumber(params['From'] ?? ''),
-        to_number:   normalizeLogNumber(to),
-        ...patch,
-      })
-      console.log(`[twilio-status] ${sid} → ${status} (stub row created)`)
-      return ok()
-    }
-
-    const current = existing.status as MessageStatus
-    if ((RANK[status] ?? 0) < (RANK[current] ?? 0)) {
-      // Out-of-order callback — keep the further-along status but still take
-      // the cost, which only arrives on the later billing callback.
-      if (patch.cost !== undefined) {
-        await supabaseAdmin.from('message_log').update({ cost: patch.cost }).eq('id', existing.id)
-      }
-      console.log(`[twilio-status] ${sid} late "${status}" behind "${current}" — status kept`)
-      return ok()
-    }
-
-    const { error } = await supabaseAdmin
-      .from('message_log')
-      .update(patch)
-      .eq('id', existing.id)
-    if (error) {
-      console.error(`[twilio-status] update failed for ${sid}:`, error.message)
-    } else {
-      console.log(`[twilio-status] ${sid} → ${status}${errorCode ? ` (error ${errorCode})` : ''}`)
-    }
-
-    // Accepted by Twilio, then refused for a temporary reason (trial daily
-    // cap 63038, rate limits): queue the notification for a later retry.
-    // Only on the first transition into a terminal state, so a duplicate
-    // callback doesn't count as another failed attempt.
-    if ((status === 'failed' || status === 'undelivered') && current !== status && !error) {
-      await requeueFromStatusCallback(existing.id as string, errorCode)
-      // Outside the 24 h window / not in the sandbox: one SMS instead, for
-      // login codes and the key confirmations only (lib/smsFallback.ts).
-      await smsFallbackForLog(existing.id as string, errorCode)
-    }
-  } catch (e) {
-    // Swallow: Twilio must not retry because our DB hiccuped.
-    console.error('[twilio-status] handler threw:', (e as Error).message)
-  }
+  // Twilio sends Price as a negative string ("-0.00790") once billing has
+  // settled; it's absent on the earlier callbacks for the same message.
+  // ErrorMessage is present on some callbacks; the code alone is enough.
+  const priceRaw = params['Price']
+  const errorCode = params['ErrorCode'] || null
+  const to = params['To'] ?? ''
+  await applyDeliveryStatus({
+    providerId: sid, status, errorCode,
+    errorMessage: errorCode ? (params['ErrorMessage'] || `Twilio error ${errorCode}`) : null,
+    cost: priceRaw !== undefined && priceRaw !== '' ? Number(priceRaw) : null,
+    to, from: params['From'] ?? '',
+    // Channel inferred from the `whatsapp:` prefix Twilio echoes back.
+    channel: /^whatsapp:/i.test(to) ? 'whatsapp' : 'sms',
+    tag: '[twilio-status]',
+  })
 
   return ok()
 }

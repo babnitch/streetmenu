@@ -1,17 +1,14 @@
-// Twilio WhatsApp notification service — server-only
+// WhatsApp notification service — server-only. One interface for every
+// caller; the provider behind it is Twilio (lib/whatsapp/providers).
 
-import { logMessage, statusCallbackUrl, type SendOptions } from '@/lib/messageLog'
+import { logMessage, type SendOptions } from '@/lib/messageLog'
+import { twilioSendText } from '@/lib/whatsapp/providers/twilio'
 import { blockedByTestGuard } from '@/lib/testGuard'
 import { enqueueFailedSend } from '@/lib/messageRetry'
 import { formatFCFA } from '@/lib/money'
 
 // Re-exported so callers can type their options without a second import.
 export type { SendOptions } from '@/lib/messageLog'
-
-const ACCOUNT_SID   = process.env.TWILIO_ACCOUNT_SID!
-const API_KEY_SID   = process.env.TWILIO_API_KEY_SID!
-const API_KEY_SECRET = process.env.TWILIO_API_KEY_SECRET!
-const FROM           = process.env.TWILIO_WHATSAPP_NUMBER ?? 'whatsapp:+14155238886'
 
 // Twilio rejects WhatsApp bodies over 1600 chars (error 21617). We use a
 // slightly tighter cap so the suffix added when continuing across parts
@@ -106,16 +103,9 @@ export interface SendResult {
 // freeze the function before the insert lands.
 async function sendWhatsAppRaw(to: string, message: string, opts: SendOptions = {}): Promise<SendResult> {
   if (blockedByTestGuard(to)) return { ok: false, status: 0, error: 'blocked by TEST_ONLY_PHONE_PREFIX', errorCode: 'test_guard' }
-  const destination = to.startsWith('whatsapp:') ? to : `whatsapp:${to}`
-  const url = `https://api.twilio.com/2010-04-01/Accounts/${ACCOUNT_SID}/Messages.json`
-  const body = new URLSearchParams({ From: FROM, To: destination, Body: message })
 
-  // Ask Twilio to report delivery progress back to us. Omitted in dev
-  // (no public URL) — rows then simply stay 'queued'.
-  const callback = statusCallbackUrl()
-  if (callback) body.set('StatusCallback', callback)
-
-  const logBase = { channel: 'whatsapp' as const, from: FROM, to: destination, body: message, ...opts }
+  const r = await twilioSendText(to, message)
+  const logBase = { channel: 'whatsapp' as const, from: r.from, to: r.to, body: message, ...opts }
 
   // A refused notification is queued for a later retry when the cause is
   // temporary (trial daily cap 63038, rate limits, network, Twilio 5xx) —
@@ -125,53 +115,22 @@ async function sendWhatsAppRaw(to: string, message: string, opts: SendOptions = 
     if (opts.retryOf) return
     if (opts.secrets?.length) return   // a code is never stored for a retry
     const queued = await enqueueFailedSend({
-      to: destination, body: message, context: opts.context, relatedId: opts.relatedId,
+      to: r.to, body: message, context: opts.context, relatedId: opts.relatedId,
       customerId: opts.customerId, logId, errorCode: code, error, httpStatus,
     })
-    console.error(`[whatsapp] send FAILED context=${opts.context ?? '-'} related=${opts.relatedId ?? '-'} to=${destination} code=${code ?? httpStatus} → ${queued ? 'QUEUED for retry' : 'not retried'}`)
+    console.error(`[whatsapp] send FAILED context=${opts.context ?? '-'} related=${opts.relatedId ?? '-'} to=${r.to} code=${code ?? httpStatus} → ${queued ? 'QUEUED for retry' : 'not retried'}`)
   }
 
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        Authorization: `Basic ${Buffer.from(`${API_KEY_SID}:${API_KEY_SECRET}`).toString('base64')}`,
-      },
-      body: body.toString(),
-    })
-    const text = await res.text()
-    if (!res.ok) {
-      console.error(`[whatsapp] send FAILED to=${destination} status=${res.status} body=${text.slice(0, 400)}`)
-      // Twilio's error envelope is JSON: { code, message, more_info, status }
-      let code: string | null = null
-      let detail = text.slice(0, 400)
-      try {
-        const parsed = JSON.parse(text) as { code?: number; message?: string }
-        if (parsed.code !== undefined) code = String(parsed.code)
-        if (parsed.message) detail = parsed.message
-      } catch { /* not JSON — keep the raw prefix */ }
-      const logId = await logMessage({ ...logBase, status: 'failed', errorCode: code, errorMessage: detail })
-      await queueIfRetryable(logId, res.status, code, detail)
-      return { ok: false, status: res.status, error: text.slice(0, 400), errorCode: code ?? undefined, logId }
-    }
-    try {
-      const parsed = JSON.parse(text) as { sid?: string; status?: string }
-      console.log(`[whatsapp] send ok to=${destination} sid=${parsed.sid ?? '-'} twilioStatus=${parsed.status ?? '-'}`)
-      const logId = await logMessage({ ...logBase, status: 'queued', twilioSid: parsed.sid ?? null })
-      return { ok: true, status: res.status, sid: parsed.sid, twilioStatus: parsed.status, logId }
-    } catch {
-      console.log(`[whatsapp] send ok to=${destination} (no JSON body)`)
-      const logId = await logMessage({ ...logBase, status: 'queued' })
-      return { ok: true, status: res.status, logId }
-    }
-  } catch (e) {
-    const msg = (e as Error).message
-    console.error(`[whatsapp] send THREW to=${destination}: ${msg}`)
-    const logId = await logMessage({ ...logBase, status: 'failed', errorMessage: msg })
-    await queueIfRetryable(logId, 0, null, msg)
-    return { ok: false, status: 0, error: msg, logId }
+  if (!r.ok) {
+    if (r.httpStatus === 0) console.error(`[whatsapp] send THREW to=${r.to}: ${r.errorDetail}`)
+    else console.error(`[whatsapp] send FAILED to=${r.to} status=${r.httpStatus} body=${r.rawError ?? ''}`)
+    const logId = await logMessage({ ...logBase, status: 'failed', errorCode: r.errorCode ?? null, errorMessage: r.errorDetail ?? null })
+    await queueIfRetryable(logId, r.httpStatus, r.errorCode ?? null, r.errorDetail ?? '')
+    return { ok: false, status: r.httpStatus, error: r.rawError, errorCode: r.errorCode ?? undefined, logId }
   }
+  console.log(`[whatsapp] send ok to=${r.to} id=${r.id ?? '-'} providerStatus=${r.providerStatus ?? '-'}`)
+  const logId = await logMessage({ ...logBase, status: 'queued', twilioSid: r.id ?? null })
+  return { ok: true, status: r.httpStatus, sid: r.id, twilioStatus: r.providerStatus, logId }
 }
 
 // Splits a long WhatsApp body into chunks ≤ MAX_WHATSAPP_LENGTH. Prefers

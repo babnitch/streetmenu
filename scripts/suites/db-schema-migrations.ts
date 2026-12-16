@@ -361,7 +361,7 @@ async function main(): Promise<void> {
       // lib/whatsapp/ordering.ts sat outside it — dead in production for months.
       const root = process.cwd()
       const writers = [
-        resolve(root, 'app/api/whatsapp/incoming/route.ts'),
+        resolve(root, 'app/api/whatsapp/incoming/route.ts'),  // thin wrapper; the bot is lib/whatsapp/inbound.ts
         ...tsFilesUnder(resolve(root, 'lib/whatsapp')),
       ]
       const writtenBy = new Map<string, string>()   // user_type → first file that writes it
