@@ -4,7 +4,9 @@
 import { statusCallbackUrl } from '@/lib/messageLog'
 import type { ProviderSendResult } from './types'
 
-export const TWILIO_WHATSAPP_FROM = process.env.TWILIO_WHATSAPP_NUMBER ?? 'whatsapp:+14155238886'
+// No default: the Twilio sandbox number is gone (WhatsApp runs on Meta); set
+// TWILIO_WHATSAPP_NUMBER only to roll back to Twilio.
+export const TWILIO_WHATSAPP_FROM = process.env.TWILIO_WHATSAPP_NUMBER ?? ''
 
 export async function twilioSendText(to: string, message: string): Promise<ProviderSendResult> {
   const destination = to.startsWith('whatsapp:') ? to : `whatsapp:${to}`

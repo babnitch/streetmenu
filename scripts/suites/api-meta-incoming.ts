@@ -15,6 +15,7 @@
 //   - photo + "menu" and PDF + "carte" → menu files, via the media id
 //   - a button tap counts as its id
 //   - statuses update message_log (delivered, then failed 131047)
+//   - the admin message log filters by provider and shows the template
 //
 // Every phone is +999. Bot replies still go out through the current
 // provider and fail harmlessly; the message_log row is what we read.
@@ -23,7 +24,7 @@ import { createHmac } from 'crypto'
 import { createServer, type Server } from 'http'
 import { sb, RUN_ID, BASE } from '../testkit/env'
 import { assert, assertEq, step, finish } from '../testkit/assert'
-import { api } from '../testkit/session'
+import { api, adminCookie } from '../testkit/session'
 import { makeCustomer, makeRestaurant } from '../testkit/fixtures'
 import { teardown, track } from '../testkit/ledger'
 
@@ -168,6 +169,22 @@ async function main(): Promise<void> {
       const { data: f } = await sb.from('message_log').select('status, error_code, error_message').eq('id', row.id).single()
       assertEq([f?.status, f?.error_code], ['failed', '131047'], 'failed with Meta\'s code')
       assert(/Re-engagement/.test(String(f?.error_message)), 'error text kept')
+    })
+    await step('admin message log: provider filter, template shown', async () => {
+      const { data: row, error } = await sb.from('message_log').insert({
+        twilio_sid: `wamid.log.${RUN_ID}`, direction: 'outbound', channel: 'whatsapp', from_number: '+0', to_number: c.phone,
+        body: 'test', status: 'queued', provider: 'meta', template: { name: 'commande_confirmee', params: ['A1B2', 'R'], sent: true },
+      } as never).select('id').single()
+      if (error || !row) throw new Error(`insert log: ${error?.message}`)
+      track('message_log', (row as { id: string }).id)
+      const admin = await adminCookie()
+      type Rows = { messages?: { id: string; provider?: string; template?: { name?: string } }[] }
+      const meta = await api<Rows>(`/api/admin/messages?provider=meta&phone=${encodeURIComponent(c.phone)}&stats=0`, { cookie: admin })
+      const mine = meta.body.messages?.find(r => r.id === (row as { id: string }).id)
+      assertEq([meta.status, mine?.provider, mine?.template?.name], [200, 'meta', 'commande_confirmee'], 'Meta row listed with its template')
+      assert((meta.body.messages ?? []).every(r => r.provider === 'meta'), 'only Meta rows')
+      const tw = await api<Rows>(`/api/admin/messages?provider=twilio&phone=${encodeURIComponent(c.phone)}&stats=0`, { cookie: admin })
+      assert(!(tw.body.messages ?? []).some(r => r.id === (row as { id: string }).id), 'not under Twilio')
     })
   } catch (e) {
     assert(false, 'suite crashed', (e as Error).stack)

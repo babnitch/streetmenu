@@ -22,7 +22,7 @@ const STATS_DAYS = 30
 
 const COLUMNS =
   'id, twilio_sid, direction, channel, from_number, to_number, body, status, ' +
-  'status_updated_at, error_code, error_message, context, related_id, customer_id, cost, created_at'
+  'status_updated_at, error_code, error_message, context, related_id, customer_id, cost, created_at, provider, template'
 
 // The dashboard's context filter groups the fine-grained context values into
 // the four buckets an admin actually thinks in.
@@ -52,6 +52,7 @@ export async function GET(req: NextRequest) {
   const sp         = req.nextUrl.searchParams
   const status     = sp.get('status')     ?? 'all'
   const channel    = sp.get('channel')    ?? 'all'
+  const provider   = sp.get('provider')   ?? 'all'   // twilio | meta (WhatsApp provider)
   const context    = sp.get('context')    ?? 'all'
   const phone      = (sp.get('phone')     ?? '').trim()
   const from       = sp.get('from')       ?? ''      // YYYY-MM-DD
@@ -67,6 +68,7 @@ export async function GET(req: NextRequest) {
 
   if (status  !== 'all') q = q.eq('status', status)
   if (channel !== 'all') q = q.eq('channel', channel)
+  if (provider === 'twilio' || provider === 'meta') q = q.eq('provider', provider)
   if (context !== 'all') {
     const group = CONTEXT_GROUPS[context]
     q = group ? q.in('context', group) : q.eq('context', context)

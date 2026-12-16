@@ -19,8 +19,8 @@ export default function AdminMessagesPage() {
         </h1>
         <p className="text-sm text-ink-secondary mt-0.5">
           {bi(
-            'Chaque WhatsApp et SMS envoyé, avec le statut de livraison réel de Twilio.',
-            'Every WhatsApp and SMS sent, with real delivery status from Twilio.',
+            'Chaque WhatsApp et SMS envoyé, avec le statut de livraison réel (Twilio ou Meta).',
+            'Every WhatsApp and SMS sent, with the real delivery status (Twilio or Meta).',
           )}
         </p>
       </div>

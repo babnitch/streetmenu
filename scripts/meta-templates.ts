@@ -24,7 +24,7 @@ function loadEnv(): void {
 loadEnv()
 
 const TOKEN = process.env.META_WA_TOKEN ?? ''
-const WABA = process.env.META_WA_WABA_ID || '1837693170832381'
+const WABA = process.env.META_WA_WABA_ID || '2233185440953462'   // Kamit limited (holds +44 7533 033508)
 const VERSION = process.env.META_GRAPH_VERSION || 'v23.0'
 const SITE = 'https://www.tchopndjoka.com'
 

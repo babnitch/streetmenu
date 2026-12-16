@@ -1,7 +1,7 @@
 'use client'
 
-// Message log viewer — the WhatsApp/SMS delivery log with real Twilio
-// statuses. Used twice:
+// Message log viewer — the WhatsApp/SMS delivery log with the real delivery
+// statuses (Twilio, or Meta for WhatsApp on the Cloud API). Used twice:
 //   • admin → 📨 Messages   (full: stats + filters + pagination)
 //   • admin → Accounts → expand a customer (scoped to that customer)
 //
@@ -28,6 +28,8 @@ export interface MessageRow {
   customer_id:       string | null
   cost:              number | null
   created_at:        string
+  provider?:         'twilio' | 'meta' | null
+  template?:         { name?: string; sent?: boolean } | null
 }
 
 interface Stats {
@@ -116,6 +118,7 @@ export default function MessageLogPanel({
   // Filters
   const [status,  setStatus]  = useState('all')
   const [channel, setChannel] = useState('all')
+  const [provider, setProvider] = useState('all')
   const [context, setContext] = useState('all')
   const [phone,   setPhone]   = useState('')
   const [dateFrom, setDateFrom] = useState('')
@@ -135,6 +138,7 @@ export default function MessageLogPanel({
     if (customerId) qs.set('customerId', customerId)
     if (status  !== 'all') qs.set('status', status)
     if (channel !== 'all') qs.set('channel', channel)
+    if (provider !== 'all') qs.set('provider', provider)
     if (context !== 'all') qs.set('context', context)
     if (phoneQuery) qs.set('phone', phoneQuery)
     if (dateFrom)   qs.set('from', dateFrom)
@@ -162,13 +166,13 @@ export default function MessageLogPanel({
     // `bi` is deliberately NOT a dependency: useBi() returns a fresh closure
     // on every render, so including it would rebuild `load` each render and
     // the effect below would refetch forever.
-  }, [customerId, status, channel, context, phoneQuery, dateFrom, dateTo, page, showStats])
+  }, [customerId, status, channel, provider, context, phoneQuery, dateFrom, dateTo, page, showStats])
 
   useEffect(() => { load() }, [load])
 
   // Any filter change resets to the first page — otherwise a narrow filter on
   // page 3 shows an empty list that looks like "no messages".
-  useEffect(() => { setPage(0) }, [status, channel, context, dateFrom, dateTo])
+  useEffect(() => { setPage(0) }, [status, channel, provider, context, dateFrom, dateTo])
 
   return (
     <div>
@@ -190,6 +194,12 @@ export default function MessageLogPanel({
             <option value="all">{bi('Tous les canaux', 'All channels')}</option>
             <option value="whatsapp">💬 WhatsApp</option>
             <option value="sms">📱 SMS</option>
+          </select>
+
+          <select value={provider} onChange={e => setProvider(e.target.value)} className={SELECT_CLS}>
+            <option value="all">{bi('Tous les fournisseurs', 'All providers')}</option>
+            <option value="meta">Meta (WhatsApp)</option>
+            <option value="twilio">Twilio</option>
           </select>
 
           <select value={context} onChange={e => setContext(e.target.value)} className={SELECT_CLS}>
@@ -216,9 +226,9 @@ export default function MessageLogPanel({
               className={SELECT_CLS} aria-label={bi('Date de fin', 'End date')} />
           </div>
 
-          {(status !== 'all' || channel !== 'all' || context !== 'all' || phone || dateFrom || dateTo) && (
+          {(status !== 'all' || channel !== 'all' || provider !== 'all' || context !== 'all' || phone || dateFrom || dateTo) && (
             <button
-              onClick={() => { setStatus('all'); setChannel('all'); setContext('all'); setPhone(''); setDateFrom(''); setDateTo('') }}
+              onClick={() => { setStatus('all'); setChannel('all'); setProvider('all'); setContext('all'); setPhone(''); setDateFrom(''); setDateTo('') }}
               className="text-sm text-ink-secondary hover:text-ink-primary px-3 py-2 rounded-xl hover:bg-surface-muted"
             >
               {bi('Réinitialiser', 'Reset')}
@@ -355,7 +365,13 @@ function MessageRowItem({
                 {m.error_code ? <span className="font-mono">#{m.error_code} </span> : null}
                 {m.error_message}
               </p>
-              {m.error_code && (
+              {m.error_code === 'no_template' && (
+                <p className="text-xs text-red-700 mt-1">
+                  {bi('Hors de la fenêtre de 24 h et pas de modèle Meta pour ce message : non envoyé (SMS de secours s\'il existe).',
+                    'Outside the 24 h window and no Meta template for this message: not sent (SMS backup where it exists).')}
+                </p>
+              )}
+              {m.error_code && /^\d+$/.test(m.error_code) && m.provider !== 'meta' && (
                 <a
                   href={`https://www.twilio.com/docs/api/errors/${m.error_code}`}
                   target="_blank" rel="noopener noreferrer"
@@ -371,7 +387,11 @@ function MessageRowItem({
             <Meta label={bi('Canal', 'Channel')} value={m.channel === 'whatsapp' ? 'WhatsApp' : 'SMS'} />
             <Meta label={bi('Expéditeur', 'From')} value={m.from_number || '—'} />
             <Meta label={bi('Coût', 'Cost')} value={fmtCost(m.cost)} />
-            <Meta label="Twilio SID" value={m.twilio_sid || '—'} mono />
+            <Meta label={bi('Fournisseur', 'Provider')} value={m.provider === 'meta' ? 'Meta' : 'Twilio'} />
+            <Meta label={bi('ID du message', 'Message ID')} value={m.twilio_sid || '—'} mono />
+            {m.template?.name && (
+              <Meta label={bi('Modèle Meta', 'Meta template')} value={`${m.template.name}${m.template.sent ? '' : bi(' (secours)', ' (fallback)')}`} mono />
+            )}
           </dl>
 
           {m.related_id && (

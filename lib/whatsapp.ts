@@ -263,12 +263,11 @@ export function splitWhatsAppMessage(message: string, max = MAX_WHATSAPP_LENGTH)
 // chunk — if any earlier chunk failed, we still attempt the rest so the
 // recipient at least gets partial output.
 //
-// IMPORTANT (Twilio sandbox): recipients that have not sent `join <keyword>`
-// to the sandbox number receive NOTHING, but Twilio's API still returns
-// 201 + an SID. Delivery failures only show up in Twilio's async status
-// callback or the Twilio console. At this layer we can detect protocol
-// errors (401, 4xx on bad To/From, 429 rate limits, network failures)
-// but not post-accept silent drops.
+// An accepted send can still fail later: the provider reports it in its
+// delivery callback (Twilio status callback / Meta webhook "statuses"),
+// which updates message_log and triggers the retry queue / SMS backup
+// (lib/messageStatus.ts). At this layer we only see immediate refusals
+// (bad number, rate limits, network failures).
 //
 // `opts` carries the message-log context — what triggered this send, and
 // which order/event/customer it belongs to. A split body produces one
