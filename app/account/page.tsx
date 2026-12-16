@@ -830,10 +830,17 @@ export default function AccountPage() {
                   {dashView === 'admin' && <span className="ml-2 text-xs text-ink-tertiary font-normal">({user.role.replace('_', ' ')})</span>}
                 </p>
               </div>
-              <button onClick={handleSignOut}
-                className="text-xs text-ink-tertiary hover:text-danger transition-colors px-3 py-1.5 rounded-xl hover:bg-brand-light">
-                {t('account.signOut')}
-              </button>
+              <div className="flex items-center gap-1">
+                {dashView === 'admin' && (
+                  <Link href="/" className="text-xs font-semibold text-brand hover:text-brand-dark px-3 py-1.5 rounded-xl hover:bg-brand-light">
+                    🌐 {bi('Voir le site', 'View site')}
+                  </Link>
+                )}
+                <button onClick={handleSignOut}
+                  className="text-xs text-ink-tertiary hover:text-danger transition-colors px-3 py-1.5 rounded-xl hover:bg-brand-light">
+                  {t('account.signOut')}
+                </button>
+              </div>
             </div>
 
             {/* ══════════════════════════════════════════════════════════
@@ -855,6 +862,9 @@ export default function AccountPage() {
                       name={user.name}
                       badges={<RoleBadge label={bi(...adminRoleLabel(user.role))} />}
                     />
+                    <Link href="/" className="block text-center text-sm font-semibold text-brand mb-4">
+                      🌐 {bi('Voir le site', 'View site')}
+                    </Link>
 
                     {/* Quick access — the three surfaces an admin opens most. */}
                     {visibleTiles.length > 0 && (

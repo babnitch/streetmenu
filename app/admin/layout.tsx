@@ -85,6 +85,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             </div>
           </div>
           <div className="flex items-center gap-3">
+            <Link href="/" className="text-sm font-semibold text-brand hover:text-brand-dark px-2 py-1.5 rounded-lg">
+              🌐 <span className="hidden sm:inline">{bi('Voir le site', 'View site')}</span>
+            </Link>
             <LanguageToggle />
             <Link
               href="/admin/profile"
