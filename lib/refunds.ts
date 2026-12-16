@@ -14,6 +14,7 @@
 // Only the winner audits, messages the customer (one WhatsApp), cancels a
 // fully refunded order, or cancels the reservation (releasing its seats).
 
+import { tpl } from '@/lib/whatsapp/templates'
 import { randomUUID } from 'crypto'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { writeAudit } from '@/lib/audit'
@@ -171,7 +172,11 @@ async function afterCompleted(r: RefundRow): Promise<void> {
     : pickLang(
         `💸 *Remboursement effectué*\n\n${amount} ont été renvoyés sur votre Mobile Money pour votre réservation ${what}.${r.cancel_after ? '\nLa réservation est annulée.' : ''}\n📝 ${r.reason}`,
         `💸 *Refund sent*\n\n${amount} has been sent back to your Mobile Money for your booking ${what}.${r.cancel_after ? '\nThe booking is cancelled.' : ''}\n📝 ${r.reason}`, lang)
-  await sendWhatsApp(phone, text, { context: 'payment_confirmation', relatedId: (r.order_id ?? r.reservation_id) as string }).catch(() => null)
+  const whatT = r.kind === 'order' ? pickLang(`la commande ${what}`, `order ${what}`, lang) : pickLang(`votre réservation ${what}`, `your booking ${what}`, lang)
+  await sendWhatsApp(phone, text, {
+    context: 'payment_confirmation', relatedId: (r.order_id ?? r.reservation_id) as string,
+    template: { ...tpl.remboursementEffectue(amount, whatT, r.reason || pickLang('non précisé', 'not given', lang)), lang },
+  }).catch(() => null)
 }
 
 // ── Reconcile (pg_cron, every ~10 min, same route as deposits) ──────────────

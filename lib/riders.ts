@@ -9,6 +9,8 @@
 //                      rider, delivered_by_rider).
 // Server-only.
 
+import { tpl, itemsLine } from '@/lib/whatsapp/templates'
+import type { TemplateSpec } from '@/lib/whatsapp/templateTypes'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { formatFCFA } from '@/lib/money'
 import { orderCode } from '@/lib/shortCode'
@@ -52,6 +54,16 @@ export interface RiderOrder {
 // What the rider collects in cash: nothing if paid online, else the total.
 export function cashToCollect(o: Pick<RiderOrder, 'order_type' | 'payment_status' | 'total_price'>): number {
   return o.order_type === 'paid_order' && o.payment_status === 'paid' ? 0 : Number(o.total_price || 0)
+}
+
+// Same, as the Meta template (outside the rider's 24-hour window).
+export function riderAssignmentTemplate(o: RiderOrder, restaurantName: string, lang: Lang): TemplateSpec {
+  const items = Array.isArray(o.items) ? (o.items as Array<{ name: string; quantity: number }>) : []
+  const cash = cashToCollect(o)
+  const address = [o.delivery_address, o.delivery_landmark ? `(${o.delivery_landmark})` : ''].filter(Boolean).join(' ') || '-'
+  return tpl.livraisonAssignee(orderCode(o.id), restaurantName, itemsLine(items), address,
+    [o.customer_name, o.delivery_phone || o.customer_phone].filter(Boolean).join(', ') || '-',
+    cash > 0 ? pickLang(`À encaisser : ${formatFCFA(cash)}`, `Cash to collect: ${formatFCFA(cash)}`, lang) : pickLang('Déjà payé en ligne', 'Already paid online', lang))
 }
 
 // The one WhatsApp a rider gets when an order is assigned. The ORDER number

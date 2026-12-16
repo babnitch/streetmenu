@@ -9,10 +9,11 @@
 // Awaits every send so Vercel can't cut the fetch short — the caller's
 // response stays open until both messages land at Twilio.
 
-import { bookingQrLine, orderQrLine } from '@/lib/scanLinks'
+import { bookingQrLine, orderQrLine, orderQrUrl, bookingQrUrl } from '@/lib/scanLinks'
+import { tpl, itemsLine, customerLine } from '@/lib/whatsapp/templates'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { sendWhatsApp, getLangByPhone, pickLang, type Lang } from '@/lib/whatsapp'
-import { vendorRecipients, prepTimeLine, deliveryInfoFromOrder, deliveryLines } from '@/lib/whatsapp/ordering'
+import { vendorRecipients, prepTimeLine, deliveryInfoFromOrder, deliveryLines, fulfilmentLine } from '@/lib/whatsapp/ordering'
 import { notifyOrganizer } from '@/lib/eventRecipients'
 import { mnoLabel, type PawaPayCorrespondent } from '@/lib/pawapay'
 import { EVENT_DATE_COLUMNS, formatEventDates, formatEventWhen, formatEventDay, isMultiDay } from '@/lib/eventDate'
@@ -79,7 +80,10 @@ export async function notifyPaidOrder(
         `🛡️ Paiement protégé : votre argent est gardé par Tchop & Ndjoka jusqu'à ce que vous ayez votre commande.`,
         `🛡️ Protected payment: Tchop & Ndjoka keeps your money until you have your order.`, lang), ``] : []),
       await orderQrLine(order.id, lang),
-    ].join('\n'), { context: 'payment_confirmation', relatedId: order.id })
+    ].join('\n'), {
+      context: 'payment_confirmation', relatedId: order.id,
+      template: { ...tpl.paiementConfirme(id4, restName, formatFCFA(total), await orderQrUrl(order.id)), lang },
+    })
     console.log(`[payment] customer notification result: ok=${r.ok} httpStatus=${r.status} sid=${r.sid ?? '-'} twilioStatus=${r.twilioStatus ?? '-'}${r.error ? ` error=${r.error.slice(0, 200)}` : ''}`)
     // The hand-over code in its own short message: masked in the message
     // log and never queued for a retry (the account page shows it too).
@@ -88,7 +92,7 @@ export async function notifyPaidOrder(
       await sendWhatsApp(order.customer_phone, pickLang(
         `🔐 Code de remise #${id4} : *${code}*\nDonnez ce code seulement quand vous avez votre commande.`,
         `🔐 Hand-over code #${id4}: *${code}*\nGive this code only when you have your order.`, lang,
-      ), { context: 'release_code', relatedId: order.id, secrets: [code] }).catch(() => null)
+      ), { context: 'release_code', relatedId: order.id, secrets: [code] }).catch(() => null)   // no template: a code can't be in one (Meta); the account page shows it
     }
   } else {
     console.warn(`[payment] notifyPaidOrder: order ${order.id} has no customer_phone — skipping customer ping`)
@@ -125,7 +129,10 @@ export async function notifyPaidOrder(
       pickLang(`La commande est payée — préparez-la!`, `Order is paid — prepare it!`, lang),
       pickLang(`Répondez "ok ${id4}" pour confirmer`, `Reply "ok ${id4}" to confirm`, lang),
     ].join('\n')
-    return sendWhatsApp(p, msg, { context: 'payment_confirmation', relatedId: order.id })
+    return sendWhatsApp(p, msg, {
+      context: 'payment_confirmation', relatedId: order.id,
+      template: { ...tpl.commandePayeeResto(id4, itemsLine(items), fulfilmentLine(delivery, lang), formatFCFA(total), mno, customerLine(order.customer_name, order.customer_phone)), lang },
+    })
   }))
   results.forEach((r, i) => {
     const to = recipients[i]
@@ -201,7 +208,10 @@ export async function notifyPaidReservation(
       ``,
       pickLang(`À bientôt!`, `See you soon!`, lang),
       await bookingQrLine(r.id, id4, lang),
-    ].filter(Boolean).join('\n'), { context: 'payment_confirmation', relatedId: r.id })
+    ].filter(Boolean).join('\n'), {
+      context: 'payment_confirmation', relatedId: r.id,
+      template: { ...tpl.reservationConfirmee(event.title, fmtWhen(lang), r.quantity, id4, await bookingQrUrl(r.id)), lang },
+    })
     console.log(`[payment] reservation customer result: ok=${sent.ok} sid=${sent.sid ?? '-'} twilioStatus=${sent.twilioStatus ?? '-'}${sent.error ? ` error=${sent.error.slice(0, 200)}` : ''}`)
   } else {
     console.warn(`[payment] notifyPaidReservation: reservation ${r.id} has no customer_phone`)
@@ -221,6 +231,10 @@ export async function notifyPaidReservation(
     pickLang(`🎟 ${r.quantity} place(s)`, `🎟 ${r.quantity} ticket(s)`, orgLang),
     `💳 ${mno}`,
     `💰 ${formatFCFA(total)}`,
-  ].join('\n'), { context: 'payment_confirmation', relatedId: r.id })
+  ].join('\n'), {
+    context: 'payment_confirmation', relatedId: r.id,
+    templateFor: l => tpl.nouvelleReservation(id4, event.title, fmtDate(l), customerLine(r.customer_name, r.customer_phone), r.quantity,
+      pickLang(`Payé : ${formatFCFA(total)} via ${mno}`, `Paid: ${formatFCFA(total)} via ${mno}`, l)),
+  })
   if (sentOrg === 0) console.warn(`[payment] notifyPaidReservation: no organizer message accepted for event ${event.id}`)
 }

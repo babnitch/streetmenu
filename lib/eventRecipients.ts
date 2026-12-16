@@ -10,6 +10,7 @@
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { sendWhatsApp, getLangByPhone, type Lang, type SendOptions } from '@/lib/whatsapp'
 import { uniquePhones } from '@/lib/phone'
+import type { TemplateSpec } from '@/lib/whatsapp/templateTypes'
 
 export interface EventRecipientSource {
   id: string
@@ -52,19 +53,22 @@ export async function organizerPhones(event: EventRecipientSource, primary?: str
 }
 
 // Sends one message to every organiser number, each in its own language.
-// Never throws; returns how many sends Twilio accepted.
+// templateFor: the Meta template for a number outside its 24-hour window,
+// in that number's language. Never throws; returns how many sends the
+// provider accepted.
 export async function notifyOrganizer(
   event: EventRecipientSource,
   build: (lang: Lang) => string,
-  opts: SendOptions,
+  opts: SendOptions & { templateFor?: (lang: Lang) => TemplateSpec },
   primary?: string | null,
 ): Promise<number> {
   const phones = await organizerPhones(event, primary)
+  const { templateFor, ...sendOpts } = opts
   let ok = 0
   for (const p of phones) {
     try {
       const lang = await getLangByPhone(p)
-      const r = await sendWhatsApp(p, build(lang), opts)
+      const r = await sendWhatsApp(p, build(lang), templateFor ? { ...sendOpts, template: { ...templateFor(lang), lang } } : sendOpts)
       if (r.ok) ok++
     } catch (e) {
       console.warn('[event-recipients] send failed to=%s: %s', p, (e as Error).message)

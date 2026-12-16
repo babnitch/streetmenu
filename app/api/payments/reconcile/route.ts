@@ -3,6 +3,7 @@ import { authorizeInternal } from '@/lib/internalAuth'
 import { runReconcile, liveReconcileDeps } from '@/lib/payments-reconcile'
 import { runMessageRetries } from '@/lib/messageRetry'
 import { pruneInboundSeen } from '@/lib/whatsapp/window'
+import { runWeeklyDigest } from '@/lib/eventAlertsServer'
 import { reconcileRefunds } from '@/lib/refunds'
 import { runProtectedJobs } from '@/lib/protectedPayments'
 
@@ -64,6 +65,8 @@ export async function POST(req: NextRequest) {
   }
   // Meta message ids older than 7 days (temporary de-duplication data).
   await pruneInboundSeen()
+  // Alertes événements: this week's digest when it is due (weekly mode).
+  try { await runWeeklyDigest() } catch (e) { console.error('[reconcile] event digest failed:', (e as Error).message) }
 
   if (reconcileError) {
     return NextResponse.json({ ok: false, error: 'reconcile failed', refunds, protectedJobs, messageRetries }, { status: 500 })

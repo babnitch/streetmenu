@@ -1,3 +1,4 @@
+import { tpl } from '@/lib/whatsapp/templates'
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { getSessionFromRequest } from '@/lib/auth'
@@ -91,7 +92,10 @@ export async function POST(
             lang,
           )
         : '',
-    ].filter(Boolean).join('\n'), { context: 'event_reservation', relatedId: event.id, customerId: r.customer_id ?? null }).catch(() => null)
+    ].filter(Boolean).join('\n'), {
+      context: 'event_reservation', relatedId: event.id, customerId: r.customer_id ?? null,
+      template: { ...tpl.reservationRefusee(r.reservation_code ?? r.id.replace(/-/g, '').slice(-4).toUpperCase(), event.title, reason || pickLang('non précisé', 'not given', lang)), lang },
+    }).catch(() => null)
   }
 
   return NextResponse.json({ ok: true })

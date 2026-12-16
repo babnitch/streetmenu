@@ -4,12 +4,15 @@
 
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { sendWhatsApp, getLangByPhone, pickLang } from '@/lib/whatsapp'
+import type { TemplateSpec } from '@/lib/whatsapp/templateTypes'
 
 export interface AlertOptions {
   /** Recipients instead of the admin list (tests). */
   phones?: string[]
   /** Sender instead of WhatsApp (tests). */
   send?: (to: string, message: string, relatedId: string) => Promise<unknown>
+  /** Meta template per language, for an admin outside the 24-hour window. */
+  template?: { fr: TemplateSpec; en: TemplateSpec }
 }
 
 export async function adminAlertPhones(): Promise<string[]> {
@@ -22,8 +25,10 @@ export async function adminAlertPhones(): Promise<string[]> {
 export async function alertAdmins(fr: string, en: string, relatedId: string, opts: AlertOptions = {}): Promise<number> {
   const phones = opts.phones ?? await adminAlertPhones()
   await Promise.allSettled(phones.map(async phone => {
-    const message = pickLang(fr, en, await getLangByPhone(phone))
-    return opts.send ? opts.send(phone, message, relatedId) : sendWhatsApp(phone, message, { context: 'account_notice', relatedId })
+    const lang = await getLangByPhone(phone)
+    const message = pickLang(fr, en, lang)
+    const template = opts.template ? { ...(lang === 'en' ? opts.template.en : opts.template.fr), lang } : undefined
+    return opts.send ? opts.send(phone, message, relatedId) : sendWhatsApp(phone, message, { context: 'account_notice', relatedId, template })
   }))
   return phones.length
 }

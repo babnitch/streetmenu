@@ -9,7 +9,7 @@ import { pickLang } from '@/lib/whatsapp'
 import { notifyOrganizer } from '@/lib/eventRecipients'
 import { samePhone } from '@/lib/phone'
 import { normalizeTypedPhone, detectCountry, getCountryFromCity } from '@/lib/phoneValidation'
-import { notifyEventSubscribers } from '@/lib/subscriptions'
+import { notifyEventSubscribersIfDue } from '@/lib/subscriptions'
 import { normalizeMode, legacyEnabledFromMode } from '@/lib/paymentMode'
 import { validateEventRange, eventRangeErrorText, normalizeEndDate } from '@/lib/eventDate'
 import { capacityFromTiers } from '@/lib/eventCapacity'
@@ -237,7 +237,7 @@ export async function POST(req: NextRequest) {
   // publisher). Admin-approval path notifies inside the /approve route.
   if (autoApprove) {
     try {
-      const fan = await notifyEventSubscribers({
+      const fan = await notifyEventSubscribersIfDue({
         id:           event.id,
         title:        String(insertRow.title),
         date:         String(insertRow.date),

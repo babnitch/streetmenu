@@ -25,7 +25,8 @@ import { SITE_URL } from '@/lib/siteUrl'
 // Twilio 63016 / 63015; Meta 131047 (window closed, no template sent),
 // 131026 (undeliverable), 131030 (test number: recipient not allowed);
 // no_template (Meta, window closed and this message has no template).
-export const FALLBACK_ERROR_CODES = new Set(['63016', '63015', '131047', '131026', '131030', 'no_template'])
+// 132001 (the template isn't approved in any language we tried).
+export const FALLBACK_ERROR_CODES = new Set(['63016', '63015', '131047', '131026', '131030', '132001', 'no_template'])
 const STALE_MS = 30 * 60 * 1000
 const BASE_URL = SITE_URL
 

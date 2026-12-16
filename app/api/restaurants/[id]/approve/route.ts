@@ -1,3 +1,4 @@
+import { tpl } from '@/lib/whatsapp/templates'
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { getSessionFromRequest } from '@/lib/auth'
@@ -125,6 +126,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         const lang = await getLangByPhone(p)
         return sendWhatsApp(p, buildWelcomeMessage(before.name, lang), {
           context: 'account_notice', relatedId: params.id,
+          template: { ...tpl.restaurantApprouve(before.name), lang },
         })
       }))
       results.forEach((r, i) => {

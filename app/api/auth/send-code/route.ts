@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { sendWhatsApp, normalizeLang, type Lang } from '@/lib/whatsapp'
+import { tpl } from '@/lib/whatsapp/templates'
 import { signCodeTicket } from '@/lib/auth'
 import { sendSMS } from '@/lib/sms'
 import { clientIP } from '@/lib/rateLimit'
@@ -91,7 +92,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ticket: signCodeTicket(phone), sent: true, channel: 'sms', fallback: false })
   }
 
-  const r = await sendWhatsApp(phone, msg, { context: 'verification_code' })
+  const r = await sendWhatsApp(phone, msg, { context: 'verification_code', template: { ...tpl.codeConnexion(code), lang } })
   if (r.ok) return NextResponse.json({ ticket: signCodeTicket(phone), sent: true, channel: 'whatsapp', fallback: false })
 
   await markCodeSendFailed(claim.sendId, failed(r))

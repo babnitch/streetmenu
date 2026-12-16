@@ -11,6 +11,7 @@
 //   - a bot reply always goes as text
 //   - 131047 on a free-text send → its template, once
 //   - an immediate refusal (131030) → logged failed + SMS backup
+//   - a template missing in English (132001) → the French one
 //
 // 🔴 SAFETY. Nothing reaches Meta or Twilio: globalThis.fetch answers
 // graph.facebook.com and api.twilio.com locally. Every phone is +999.
@@ -139,6 +140,16 @@ async function main(): Promise<void> {
       const log = await lastLog(closed.phone)
       assertEq([log?.status, log?.error_code], ['failed', '131030'], 'logged')
       assertEq(smsSends.length, s + 1, 'SMS backup')
+    })
+    await step('template missing in English → the French one', async () => {
+      await recordInbound(closed.phone, new Date(Date.now() - 25 * 60 * 60 * 1000))
+      refuseNext = 132001
+      const n = metaSends.length
+      const r = await sendWhatsApp(closed.phone, 'x', { context: 'order_status_update', template: { ...tpl, lang: 'en' } })
+      assert(r.ok, 'sent after the retry', r.error)
+      const langs = metaSends.slice(n).map(b => (b.template as { language?: { code?: string } })?.language?.code)
+      assertEq(langs, ['en', 'fr'], 'English refused, French sent')
+      await lastLog(closed.phone)
     })
   } catch (e) {
     assert(false, 'suite crashed', (e as Error).stack)

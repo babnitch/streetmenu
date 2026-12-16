@@ -7,6 +7,16 @@ import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { scanUrl } from '@/lib/scanTokens'
 import { orderCode } from '@/lib/shortCode'
 import { bookingLinkLine, orderLinkLine } from '@/lib/siteLinks'
+import { SITE_URL } from '@/lib/siteUrl'
+
+// The bare QR links (a template's URL button). The account page if the
+// token can't be made.
+export async function orderQrUrl(orderId: string): Promise<string> {
+  try { return await scanUrl('order', orderId) } catch { return `${SITE_URL}/account` }
+}
+export async function bookingQrUrl(reservationId: string): Promise<string> {
+  try { return await scanUrl('reservation', await bookingIdOf(reservationId)) } catch { return `${SITE_URL}/account` }
+}
 
 // The booking a reservation row belongs to (its first row), so all its rows
 // share one QR.

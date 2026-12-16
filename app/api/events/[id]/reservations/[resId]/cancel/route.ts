@@ -1,3 +1,4 @@
+import { tpl } from '@/lib/whatsapp/templates'
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { notifyOrganizer } from '@/lib/eventRecipients'
@@ -160,7 +161,10 @@ export async function POST(
         pickLang(`🎟 ${r.quantity} place(s)`, `🎟 ${r.quantity} ticket(s)`, custLang),
         reason ? `📝 ${reason}` : '',
         refundLine,
-      ].filter(Boolean).join('\n'), { context: 'event_reservation', relatedId: event.id, customerId: r.customer_id ?? null }).catch(() => null)
+      ].filter(Boolean).join('\n'), {
+        context: 'event_reservation', relatedId: event.id, customerId: r.customer_id ?? null,
+        template: { ...tpl.reservationAnnulee(r.reservation_code ?? r.id.replace(/-/g, '').slice(-4).toUpperCase(), event.title, fmtDate(custLang), reason || pickLang('non précisé', 'not given', custLang)), lang: custLang },
+      }).catch(() => null)
     }
   }
 

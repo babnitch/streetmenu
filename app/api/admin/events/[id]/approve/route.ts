@@ -4,7 +4,7 @@ import { getSessionFromRequest } from '@/lib/auth'
 import { writeAudit } from '@/lib/audit'
 import { pickLang } from '@/lib/whatsapp'
 import { notifyOrganizer } from '@/lib/eventRecipients'
-import { notifyEventSubscribers } from '@/lib/subscriptions'
+import { notifyEventSubscribersIfDue } from '@/lib/subscriptions'
 import { EVENT_DATE_COLUMNS } from '@/lib/eventDate'
 import { validateModules } from '@/lib/modules'
 import { setOrganizerModules, organizerModules } from '@/lib/modulesServer'
@@ -122,7 +122,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   // already-active event would otherwise spam subscribers each time.
   if (wasInactive) {
     try {
-      const fan = await notifyEventSubscribers({
+      const fan = await notifyEventSubscribersIfDue({
         id:           event.id,
         title:        event.title,
         date:         (event as { date: string }).date,

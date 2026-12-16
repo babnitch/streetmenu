@@ -3,7 +3,8 @@
 // Admin → ⚙️ Plateforme (U1/U2): "Infos légales et contact" (the footer,
 // /contact and the legal pages read these; empty = hidden) and "Demandes de
 // suppression" (data deletion requests), "PawaPay" (R1: what the account
-// allows; R3: payout test).
+// allows; R3: payout test), "Alertes événements" (weekly digest or one
+// alert per event, with the estimated cost).
 
 import { useEffect, useState } from 'react'
 import { useBi } from '@/lib/languageContext'
@@ -11,6 +12,7 @@ import { LEGAL_FIELDS, LEGAL_LABELS, type LegalInfo, type LegalField } from '@/l
 import AdminDeletionRequests from '@/components/AdminDeletionRequests'
 import AdminPawaPayPanel from '@/components/AdminPawaPayPanel'
 import AdminProtectedPaymentsPanel from '@/components/AdminProtectedPaymentsPanel'
+import AdminEventAlertsPanel from '@/components/AdminEventAlertsPanel'
 
 export default function AdminPlatformPage() {
   const bi = useBi()
@@ -66,6 +68,7 @@ export default function AdminPlatformPage() {
       <AdminDeletionRequests />
       {isSuper && <AdminPawaPayPanel />}
       {isSuper && <AdminProtectedPaymentsPanel />}
+      {isSuper && <AdminEventAlertsPanel />}
     </div>
   )
 }

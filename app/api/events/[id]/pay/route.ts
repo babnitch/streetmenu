@@ -1,4 +1,5 @@
-import { bookingQrLine } from '@/lib/scanLinks'
+import { tpl, customerLine } from '@/lib/whatsapp/templates'
+import { bookingQrLine, bookingQrUrl } from '@/lib/scanLinks'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireSideOn } from '@/lib/platformSwitch'
 import { requireEventModule } from '@/lib/modulesServer'
@@ -249,7 +250,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         pickLang(`🎫 Code de réservation: *#${freeRes.reservation_code}*`, `🎫 Reservation code: *#${freeRes.reservation_code}*`, lang),
         appliedVoucher ? pickLang(`🎫 Code ${appliedVoucher.code}: -${formatFCFA(discountAmount)} (gratuit!)`, `🎫 Code ${appliedVoucher.code}: -${formatFCFA(discountAmount)} (free!)`, lang) : '',
         await bookingQrLine(freeRes.id, String(freeRes.reservation_code), lang),
-      ].filter(Boolean).join('\n'), { context: 'event_reservation', relatedId: event.id })
+      ].filter(Boolean).join('\n'), {
+        context: 'event_reservation', relatedId: event.id,
+        template: { ...tpl.reservationConfirmee(event.title, whenStr, quantity, String(freeRes.reservation_code), await bookingQrUrl(freeRes.id)), lang },
+      })
         .then(r => console.log('[reserve] WhatsApp result:', r?.ok ? 'ok' : `failed (${r?.error ?? r?.status ?? 'unknown'})`))
         .catch(e => console.warn('[reserve] WhatsApp error:', (e as Error).message))
     }
@@ -265,7 +269,13 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       `📱 ${custPhone}`,
       pickLang(`🎟 ${quantity} place(s)`, `🎟 ${quantity} ticket(s)`, orgLang),
       appliedVoucher ? `🎫 ${appliedVoucher.code}: -${formatFCFA(discountAmount)}` : '',
-    ].filter(Boolean).join('\n'), { context: 'event_reservation', relatedId: event.id }, organizerPhone)
+    ].filter(Boolean).join('\n'), {
+      context: 'event_reservation', relatedId: event.id,
+      templateFor: orgLang => tpl.nouvelleReservation(String(freeRes.reservation_code), event.title,
+        isMultiDay(event) ? formatEventDay(day, orgLang, 'message') : formatEventDates(event, orgLang, 'message'),
+        customerLine(custName, custPhone), quantity,
+        appliedVoucher ? pickLang(`Gratuit avec le code ${appliedVoucher.code}`, `Free with code ${appliedVoucher.code}`, orgLang) : pickLang('Gratuit', 'Free', orgLang)),
+    }, organizerPhone)
 
     return NextResponse.json({
       ok: true, reservation_id: freeRes.id, reservation_code: freeRes.reservation_code, event_date: day,

@@ -1,4 +1,5 @@
-import { bookingQrLine } from '@/lib/scanLinks'
+import { bookingQrLine, bookingQrUrl } from '@/lib/scanLinks'
+import { tpl, customerLine } from '@/lib/whatsapp/templates'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireSideOn } from '@/lib/platformSwitch'
 import { requireEventModule } from '@/lib/modulesServer'
@@ -403,7 +404,11 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     discountLineFor(custLang),
     priceLine,
     await bookingQrLine(inserted[0].id, primaryCode, custLang),
-  ].filter(Boolean).join('\n'), { context: 'event_reservation', relatedId: event.id, customerId: customerId ?? null })
+  ].filter(Boolean).join('\n'), {
+    context: 'event_reservation', relatedId: event.id, customerId: customerId ?? null,
+    // A pending booking has no template (free text inside the window only).
+    ...(needsApproval ? {} : { template: { ...tpl.reservationConfirmee(event.title, whenStr, totalQuantity, primaryCode, await bookingQrUrl(inserted[0].id)), lang: custLang } }),
+  })
     .then(r => console.log('[reserve] WhatsApp result:', r?.ok ? 'ok' : `failed (${r?.error ?? r?.status ?? 'unknown'})`))
     .catch(e => console.warn('[reserve] WhatsApp error:', (e as Error).message))
 
@@ -426,7 +431,17 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     codeLineFor(orgLang),
     discountLineFor(orgLang),
     finalTotal > 0 ? `💰 ${formatFCFA(finalTotal)}` : '',
-  ].filter(Boolean).join('\n'), { context: 'event_reservation', relatedId: event.id }, organizerPhone)
+  ].filter(Boolean).join('\n'), {
+    context: 'event_reservation', relatedId: event.id,
+    templateFor: orgLang => {
+      const when = isMultiDay(event) ? formatEventDay(day, orgLang, 'message') : formatEventDates(event, orgLang, 'message')
+      const who = customerLine(custName, custPhone)
+      return needsApproval
+        ? tpl.reservationAConfirmer(primaryCode, event.title, when, who, totalQuantity)
+        : tpl.nouvelleReservation(primaryCode, event.title, when, who, totalQuantity,
+            finalTotal > 0 ? pickLang(`Paiement sur place : ${formatFCFA(finalTotal)}`, `Pay at the door: ${formatFCFA(finalTotal)}`, orgLang) : pickLang('Gratuit', 'Free', orgLang))
+    },
+  }, organizerPhone)
 
   return NextResponse.json({
     ok: true,

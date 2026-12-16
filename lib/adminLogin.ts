@@ -12,6 +12,7 @@
 
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { sendWhatsApp } from '@/lib/whatsapp'
+import { tpl } from '@/lib/whatsapp/templates'
 import { sendSMS } from '@/lib/sms'
 import { writeAudit } from '@/lib/audit'
 import { generateCode, claimCodeSend, markCodeSendFailed } from '@/lib/authCodes'
@@ -146,7 +147,7 @@ export async function sendAdminCode(admin: { id: string; phone: string }, ip: st
     await markCodeSendFailed(claim.sendId, s.errorCode ?? s.error?.slice(0, 80) ?? `http_${s.status}`)
     return { ok: false, status: 502, error: 'Le SMS n\'a pas pu être envoyé. / The SMS could not be sent.' }
   }
-  const wa = await sendWhatsApp(admin.phone, msg, { context: 'verification_code' })
+  const wa = await sendWhatsApp(admin.phone, msg, { context: 'verification_code', template: tpl.codeConnexion(code) })
   if (wa.ok) return { ok: true, challengeId: ch.id as string, channel: 'whatsapp', maskedPhone: maskPhone(admin.phone) }
 
   await markCodeSendFailed(claim.sendId, wa.errorCode ?? wa.error?.slice(0, 80) ?? `http_${wa.status}`)

@@ -15,6 +15,7 @@
 // everything paid while PawaPay runs in SANDBOX is is_test (orders.is_test,
 // pro_payouts.is_test), so it never counts in a real balance or payout.
 
+import { tpl } from '@/lib/whatsapp/templates'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { writeAudit } from '@/lib/audit'
 import { restaurantModules } from '@/lib/modulesServer'
@@ -26,6 +27,11 @@ import { alertAdmins } from '@/lib/adminAlerts'
 import { orderCommission } from '@/lib/commission'
 import { formatFCFA } from '@/lib/money'
 import { timingSafeEqual } from 'crypto'
+
+// The admin_paiement_alerte template, per language (alertAdmins).
+function payAlert(orderId: string, fr: string, en: string) {
+  return { template: { fr: tpl.adminPaiementAlerte(last4(orderId), fr), en: tpl.adminPaiementAlerte(last4(orderId), en) } }
+}
 
 export type FundsStatus = 'held' | 'released' | 'refunding' | 'refunded' | 'disputed'
 
@@ -230,7 +236,8 @@ export async function releaseOrderFunds(orderId: string, by: ReleaseBy, actor: A
   // A problem reported at the same moment as a release: tell the admins.
   if (by !== 'admin' && await hasOpenProblem(orderId)) {
     await alertAdmins(`⚠️ Commande #${last4(orderId)} : paiement versé alors qu'un problème venait d'être signalé. À vérifier.`,
-      `⚠️ Order #${last4(orderId)}: payment released just as a problem was reported. Please check.`, orderId)
+      `⚠️ Order #${last4(orderId)}: payment released just as a problem was reported. Please check.`, orderId,
+      payAlert(orderId, 'paiement versé alors qu\'un problème venait d\'être signalé', 'payment released just as a problem was reported'))
   }
   const net = held - commission
   await tellRestaurant(o.restaurant_id as string, orderId,
@@ -321,7 +328,8 @@ export async function releaseWithCode(orderId: string, rawCode: string, actor: A
       await writeAudit({ action: 'release_code_locked', targetType: 'order', targetId: orderId, performedByType: 'system', metadata: { restaurant_id: o.restaurant_id, tries } })
       await alertAdmins(
         `🔒 Commande #${last4(orderId)} bloquée : ${tries} codes de remise faux. L'argent reste retenu. Admin → Commandes.`,
-        `🔒 Order #${last4(orderId)} locked: ${tries} wrong hand-over codes. The money stays held. Admin → Orders.`, orderId)
+        `🔒 Order #${last4(orderId)} locked: ${tries} wrong hand-over codes. The money stays held. Admin → Orders.`, orderId,
+        payAlert(orderId, `bloquée après ${tries} codes de remise faux, l'argent reste retenu`, `locked after ${tries} wrong hand-over codes, the money stays held`))
       return { ok: false, status: 423, reason: 'locked', error: 'Bloquée après trop de codes faux — Tchop & Ndjoka vous contacte / Locked after too many wrong codes — Tchop & Ndjoka will contact you', triesLeft: 0 }
     }
     return { ok: false, status: 400, reason: 'wrong_code', error: `Code faux — demandez le code au client (${max - tries} essai(s) restant(s)) / Wrong code — ask the customer (${max - tries} try/tries left)`, triesLeft: max - tries }
@@ -414,7 +422,9 @@ export async function refundHeldOrder(orderId: string, why: RefundWhy, actor: Ac
     // Still with us: an admin decides (Admin → Commandes → Problèmes).
     await supabaseAdmin.from('orders').update({ funds_status: 'disputed' }).eq('id', orderId).in('funds_status', ['held', 'refunding'])
     await alertAdmins(`⚠️ Remboursement automatique impossible — commande #${last4(orderId)} (${formatFCFA(amount)}) : ${r.error.split(' / ')[0]}. L'argent reste retenu.`,
-      `⚠️ Automatic refund failed — order #${last4(orderId)} (${formatFCFA(amount)}): ${r.error.split(' / ').pop()}. The money stays held.`, orderId)
+      `⚠️ Automatic refund failed — order #${last4(orderId)} (${formatFCFA(amount)}): ${r.error.split(' / ').pop()}. The money stays held.`, orderId,
+      payAlert(orderId, `remboursement automatique impossible (${formatFCFA(amount)}) : ${r.error.split(' / ')[0]}, l'argent reste retenu`,
+        `automatic refund failed (${formatFCFA(amount)}): ${r.error.split(' / ').pop()}, the money stays held`))
     return { ok: false, reason: r.reason ?? 'refund_failed', error: r.error }
   }
   if (o.customer_phone) {
@@ -438,7 +448,8 @@ export async function onRefundSettled(orderId: string, refundId: string, amount:
     if (o.funds_status !== 'refunding') return
     await supabaseAdmin.from('orders').update({ funds_status: 'disputed' }).eq('id', orderId).eq('funds_status', 'refunding')
     await alertAdmins(`⚠️ Remboursement échoué — commande #${last4(orderId)} (${formatFCFA(amount)}). L'argent reste retenu : Admin → Commandes.`,
-      `⚠️ Refund failed — order #${last4(orderId)} (${formatFCFA(amount)}). The money stays held: Admin → Orders.`, orderId)
+      `⚠️ Refund failed — order #${last4(orderId)} (${formatFCFA(amount)}). The money stays held: Admin → Orders.`, orderId,
+      payAlert(orderId, `remboursement échoué (${formatFCFA(amount)}), l'argent reste retenu`, `refund failed (${formatFCFA(amount)}), the money stays held`))
     return
   }
   if (!['held', 'disputed', 'refunding'].includes(o.funds_status as string)) {
@@ -449,7 +460,8 @@ export async function onRefundSettled(orderId: string, refundId: string, amount:
   const { data, error } = await supabaseAdmin.rpc('order_funds_refunded', { p_order: orderId, p_refund: refundId, p_amount: amount })
   if (error) {
     console.error('[protected] LEDGER REFUND FAILED order=%s refund=%s: %s', orderId, refundId, error.message)
-    await alertAdmins(`⚠️ Remboursement #${last4(orderId)} : grand livre non mis à jour (${error.message}).`, `⚠️ Refund #${last4(orderId)}: ledger not updated (${error.message}).`, orderId)
+    await alertAdmins(`⚠️ Remboursement #${last4(orderId)} : grand livre non mis à jour (${error.message}).`, `⚠️ Refund #${last4(orderId)}: ledger not updated (${error.message}).`, orderId,
+      payAlert(orderId, `remboursement : grand livre non mis à jour (${error.message})`, `refund: ledger not updated (${error.message})`))
     return
   }
   if (data === true) {
@@ -522,7 +534,8 @@ export async function reportProblem(orderId: string, customerId: string | null, 
   await supabaseAdmin.from('orders').update({ funds_status: 'disputed' }).eq('id', orderId).eq('funds_status', 'held')
   await writeAudit({ action: 'order_problem_reported', targetType: 'order', targetId: orderId, performedBy: customerId && UUID_RE.test(customerId) ? customerId : null, performedByType: 'customer', metadata: { problem_id: row.id, via, reason: text } })
   await alertAdmins(`⚠️ *Problème signalé* — commande #${last4(orderId)}\n📝 ${text}\n\nL'argent reste retenu. Décider : Admin → Commandes → Problèmes.`,
-    `⚠️ *Problem reported* — order #${last4(orderId)}\n📝 ${text}\n\nThe money stays held. Decide: Admin → Orders → Problems.`, orderId)
+    `⚠️ *Problem reported* — order #${last4(orderId)}\n📝 ${text}\n\nThe money stays held. Decide: Admin → Orders → Problems.`, orderId,
+    { template: { fr: tpl.adminProbleme(last4(orderId), text), en: tpl.adminProbleme(last4(orderId), text) } })
   await tellRestaurant(o.restaurant_id as string, orderId,
     `⚠️ Le client a signalé un problème avec la commande #${last4(orderId)}. Le paiement reste retenu ; Tchop & Ndjoka vous contacte.`,
     `⚠️ The customer reported a problem with order #${last4(orderId)}. The payment stays held; Tchop & Ndjoka will contact you.`)

@@ -9,6 +9,8 @@ import { categoryLabelBilingual } from '@/lib/categoryLabels'
 import { formatEventWhen } from '@/lib/eventDate'
 import { formatFCFA } from '@/lib/money'
 import { SITE_URL } from '@/lib/siteUrl'
+import { tpl } from '@/lib/whatsapp/templates'
+import type { TemplateSpec } from '@/lib/whatsapp/templateTypes'
 
 // ── Constants ───────────────────────────────────────────────────────────────
 
@@ -173,6 +175,8 @@ interface FanoutInput {
   message:    string
   /** Recipient's customer id when the caller resolved one — logged per row. */
   customerId?: string | null
+  /** Meta template for a recipient outside the 24-hour window. */
+  template?:   TemplateSpec
 }
 
 // `opts` sets the message-log context for the whole wave (broadcast,
@@ -190,6 +194,7 @@ export async function fanoutBatched(
       slice.map(item => sendWhatsApp(item.phone, item.message, {
         ...opts,
         customerId: item.customerId ?? opts.customerId ?? null,
+        ...(item.template ? { template: item.template } : {}),
       })),
     )
     for (const r of results) {
@@ -249,6 +254,29 @@ function formatEventLine(e: EventForNotify, lang: Lang): string {
   return lines.join('\n')
 }
 
+// nouvel_evenement: city, title, when, "venue, price".
+function eventAlertTemplate(e: EventForNotify, lang: Lang): TemplateSpec {
+  const price = e.ticket_price ?? e.price
+  const priceText = price && price > 0 ? formatFCFA(Number(price)) : pickLang('Gratuit', 'Free', lang)
+  return tpl.nouvelEvenement(e.city, e.title, formatEventWhen(e, lang, 'card'), [e.venue, priceText].filter(Boolean).join(', '), e.id)
+}
+
+// The "event just went live" alert, as the Alertes événements setting says
+// (lib/eventAlerts.ts): at once in "À chaque événement" mode, or for an
+// event à la une when that option is on; otherwise it waits for the weekly
+// digest. skipped = 'weekly' when nothing was sent for that reason.
+export async function notifyEventSubscribersIfDue(event: EventForNotify): Promise<{
+  recipient_count: number; ok: number; failed: number; skipped?: 'weekly'
+}> {
+  const { getEventAlerts } = await import('@/lib/eventAlertsServer')
+  const { alertNow } = await import('@/lib/eventAlerts')
+  const { data } = await supabaseAdmin.from('events').select('is_featured').eq('id', event.id).maybeSingle()
+  if (!alertNow(await getEventAlerts(), data?.is_featured === true)) {
+    return { recipient_count: 0, ok: 0, failed: 0, skipped: 'weekly' }
+  }
+  return notifyEventSubscribers(event)
+}
+
 // Fan-out wrapper for the "event was just approved" path. Looks up
 // matching subscribers, applies the per-event cap, sends via batched
 // WhatsApp, and returns counts so the caller can write an audit row.
@@ -274,6 +302,7 @@ export async function notifyEventSubscribers(event: EventForNotify): Promise<{
         phone:      s.customers!.phone,
         message:    formatEventLine(event, lang),
         customerId: s.customer_id ?? null,
+        template:   { ...eventAlertTemplate(event, lang), lang },
       }
     })
 

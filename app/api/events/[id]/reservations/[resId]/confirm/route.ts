@@ -1,4 +1,5 @@
-import { bookingQrLine } from '@/lib/scanLinks'
+import { tpl } from '@/lib/whatsapp/templates'
+import { bookingQrLine, bookingQrUrl } from '@/lib/scanLinks'
 import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { getSessionFromRequest } from '@/lib/auth'
@@ -68,7 +69,10 @@ export async function POST(
       event.venue ? `📍 ${event.venue}` : '',
       pickLang(`🎟 ${r.quantity} place(s)`, `🎟 ${r.quantity} ticket(s)`, lang),
       await bookingQrLine(r.id, r.reservation_code ?? r.id.replace(/-/g, '').slice(-4).toUpperCase(), lang),
-    ].filter(Boolean).join('\n'), { context: 'event_reservation', relatedId: event.id, customerId: r.customer_id ?? null }).catch(() => null)
+    ].filter(Boolean).join('\n'), {
+      context: 'event_reservation', relatedId: event.id, customerId: r.customer_id ?? null,
+      template: { ...tpl.reservationConfirmee(event.title, dateStr, r.quantity, r.reservation_code ?? r.id.replace(/-/g, '').slice(-4).toUpperCase(), await bookingQrUrl(r.id)), lang },
+    }).catch(() => null)
   }
 
   return NextResponse.json({ ok: true })

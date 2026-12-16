@@ -3,7 +3,7 @@ import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { getSessionFromRequest } from '@/lib/auth'
 import { denyUnlessOwnerOrManager } from '@/lib/vendorAccess'
 import { writeAudit } from '@/lib/audit'
-import { OPEN_FOR_RIDER, riderAssignmentMessage, type RiderOrder } from '@/lib/riders'
+import { OPEN_FOR_RIDER, riderAssignmentMessage, riderAssignmentTemplate, type RiderOrder } from '@/lib/riders'
 import { sendWhatsApp, getLangByPhone } from '@/lib/whatsapp'
 
 export const dynamic = 'force-dynamic'
@@ -45,7 +45,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     const { data: rest } = await supabaseAdmin.from('restaurants').select('name').eq('id', o.restaurant_id).maybeSingle()
     const lang = await getLangByPhone(rider.phone)
     await sendWhatsApp(rider.phone, riderAssignmentMessage(o as unknown as RiderOrder, (rest?.name as string | undefined) ?? '', lang),
-      { context: 'order_status_update', relatedId: o.id as string })
+      { context: 'order_status_update', relatedId: o.id as string, template: { ...riderAssignmentTemplate(o as unknown as RiderOrder, (rest?.name as string | undefined) ?? '', lang), lang } })
   }
   return NextResponse.json({ ok: true, rider_id: riderId })
 }

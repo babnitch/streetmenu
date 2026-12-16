@@ -1762,7 +1762,7 @@ async function handleVendor(
         `✅ *${ownerCustomer?.name ?? 'Le restaurateur'}* vous a ajouté comme *${teamRoleName(memberRole, 'fr')}* chez *${restaurant.name}* !\n` +
         `Connectez-vous pour voir votre restaurant.`,
         `✅ *${ownerCustomer?.name ?? 'The restaurant owner'}* added you as *${teamRoleName(memberRole, 'en')}* at *${restaurant.name}*.\n` +
-        `Log in to see your restaurant.`, await getLangByPhone(newMember.phone)))
+        `Log in to see your restaurant.`, await getLangByPhone(newMember.phone)), { context: 'team_invitation', relatedId: restaurant.id })
 
       await sendWhatsApp(from, pickLang(
         `✅ ${newMember.name} ajouté comme *${memberRole}*.`,
@@ -1831,7 +1831,7 @@ async function handleVendor(
       `Envoyez *refuser* pour décliner.`,
       `👋 *${ownerCustomer?.name ?? 'Someone'}* invites you as *${teamRoleName(memberRole, 'en')}* at *${restaurant.name}* on Tchop & Ndjoka!\n\n` +
       `Send *accept* to join — you'll be registered automatically.\n` +
-      `Send *decline* to decline.`, await getLangByPhone(memberPhone)))
+      `Send *decline* to decline.`, await getLangByPhone(memberPhone)), { context: 'team_invitation', relatedId: restaurant.id })
 
     await sendWhatsApp(from, pickLang(
       `📨 Invitation envoyée à ${memberPhone}. En attente d'acceptation.`,
@@ -1947,7 +1947,7 @@ async function handleVendor(
 
     await sendWhatsApp(memberCustomer.phone, pickLang(
       `👋 Vous avez été retiré de *${restaurant.name}*.`,
-      `👋 You have been removed from *${restaurant.name}*.`, await getLangByPhone(memberCustomer.phone)))
+      `👋 You have been removed from *${restaurant.name}*.`, await getLangByPhone(memberCustomer.phone)), { context: 'team_invitation', relatedId: restaurant.id })
     await sendWhatsApp(from, pickLang(
       `✅ ${memberCustomer.name} retiré de l'équipe.`,
       `✅ ${memberCustomer.name} removed from team.`, lang))

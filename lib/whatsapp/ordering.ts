@@ -1,7 +1,7 @@
 // WhatsApp ordering flow — customer-side state machine + vendor order actions.
 // See docs/superpowers/specs/2026-04-18-whatsapp-ordering-design.md
 
-import { bookingQrLine, orderQrLine } from '@/lib/scanLinks'
+import { bookingQrLine, orderQrLine, bookingQrUrl } from '@/lib/scanLinks'
 import { ordersPausedBotText } from '@/lib/ordersPauseServer'
 import { blockedForOrders, orderPhones } from '@/lib/managedRestaurant'
 import { NextResponse } from 'next/server'
@@ -66,6 +66,7 @@ import { isPastEvent, PAST_EVENT_MESSAGE_FR, PAST_EVENT_MESSAGE_EN, EVENT_DATE_C
 import { formatAmount, formatFCFA } from '@/lib/money'
 import { eventCommissionRate, ticketCommission } from '@/lib/commission'
 import { SITE_URL } from '@/lib/siteUrl'
+import { tpl, itemsLine, customerLine } from '@/lib/whatsapp/templates'
 
 // Every send from this module is a reply in the WhatsApp bot conversation,
 // so it lands in the message log as 'bot_reply' unless the call site says
@@ -487,6 +488,15 @@ export function deliveryLines(d: OrderDeliveryInfo | null, lang: Lang): string[]
   ]
 }
 
+// One-line forms for a template parameter (no line breaks allowed there).
+// "À emporter" / "Livraison : Akwa, rue 1.234 (repère : pharmacie), +237…, frais 500 FCFA"
+export function fulfilmentLine(d: OrderDeliveryInfo | null, lang: Lang): string {
+  if (!d) return pickLang('À emporter', 'Take-away', lang)
+  const parts = [d.address, d.landmark ? pickLang(`repère : ${d.landmark}`, `landmark: ${d.landmark}`, lang) : '', d.phone ?? '',
+    pickLang(`frais ${formatFCFA(d.fee)}`, `fee ${formatFCFA(d.fee)}`, lang)].filter(Boolean)
+  return `${pickLang('Livraison', 'Delivery', lang)} : ${parts.join(', ')}`
+}
+
 export async function notifyVendorsOfNewOrder(
   restaurantId: string,
   restaurantName: string,
@@ -535,7 +545,10 @@ export async function notifyVendorsOfNewOrder(
   const results = await Promise.allSettled(recipients.map(async p => {
     const lang = await getLangByPhone(p)
     const msg = msgByLang[lang] ?? (msgByLang[lang] = await buildMsg(lang))
-    return sendWhatsApp(p, msg, { context: 'order_notification', relatedId: orderId })
+    return sendWhatsApp(p, msg, {
+      context: 'order_notification', relatedId: orderId,
+      template: { ...tpl.commandeResto(id4, itemsLine(items), fulfilmentLine(delivery, lang), formatFCFA(total), customerLine(customerName, customerPhone)), lang },
+    })
   }))
   results.forEach((r, i) => {
     const to = recipients[i]
@@ -1642,8 +1655,8 @@ export async function handleOrderCommand(
       })
       // Notify the customer.
       const { data: r } = await supabaseAdmin
-        .from('event_reservations').select('customer_phone, quantity, events(title)').eq('id', match.id).maybeSingle()
-      const ev = r?.events as unknown as { title: string } | null
+        .from('event_reservations').select(`customer_phone, quantity, events(title, ${EVENT_DATE_COLUMNS})`).eq('id', match.id).maybeSingle()
+      const ev = r?.events as unknown as ({ title: string } & Parameters<typeof formatEventDates>[0]) | null
       if (r?.customer_phone) {
         const custLang = await getLangByPhone(r.customer_phone)
         const codeSuffix = match.reservation_code ? `\n🎫 #${match.reservation_code}` : ''
@@ -1651,7 +1664,11 @@ export async function handleOrderCommand(
           `✅ *Votre réservation est confirmée!*\n🎉 ${ev?.title ?? ''}\n🎟 ${r.quantity} place(s)${codeSuffix}`,
           `✅ *Your reservation is confirmed!*\n🎉 ${ev?.title ?? ''}\n🎟 ${r.quantity} spot(s)${codeSuffix}`,
           custLang,
-        )).catch(() => null)
+        ), {
+          context: 'event_reservation', relatedId: match.event_id,
+          template: { ...tpl.reservationConfirmee(ev?.title ?? '-', ev ? formatEventDates(ev, custLang, 'message') : '-', r.quantity,
+            match.reservation_code ?? code4.toUpperCase(), await bookingQrUrl(match.id)), lang: custLang },
+        }).catch(() => null)
       }
       const shownCode = match.reservation_code ?? code4.toUpperCase()
       console.log('[whatsapp] reservation %s confirmed by organizer %s', match.id, customer.id)
@@ -1692,7 +1709,10 @@ export async function handleOrderCommand(
             `❌ *Votre réservation${codeStr} pour ${ev?.title ?? ''} a été refusée.*`,
             `❌ *Your reservation${codeStr} for ${ev?.title ?? ''} has been declined.*`,
             custLang,
-          )).catch(() => null)
+          ), {
+            context: 'event_reservation', relatedId: match.event_id,
+            template: { ...tpl.reservationRefusee(match.reservation_code ?? code4.toUpperCase(), ev?.title ?? '-', pickLang('non précisé', 'not given', custLang)), lang: custLang },
+          }).catch(() => null)
         }
       }
       const shownRejectCode = match.reservation_code ?? code4.toUpperCase()
@@ -2762,7 +2782,12 @@ async function pingOrganizer(
     `📱 ${customer.phone}`,
     `🎟 ${quantity} ${pickLang('place(s)', 'spot(s)', orgLang)}`,
     total > 0 ? `💰 ${formatFCFA(total)}` : '',
-  ].filter(Boolean).join('\n'), { context: 'event_reservation', relatedId: event.id })
+  ].filter(Boolean).join('\n'), {
+    context: 'event_reservation', relatedId: event.id,
+    templateFor: orgLang => tpl.nouvelleReservation(reservationCode ?? '-', event.title, formatEventDates(event, orgLang, 'message'),
+      customerLine(customer.name, customer.phone), quantity,
+      total > 0 ? pickLang(`Paiement sur place : ${formatFCFA(total)}`, `Pay at the door: ${formatFCFA(total)}`, orgLang) : pickLang('Gratuit', 'Free', orgLang)),
+  })
 }
 
 // ── Public: continue an in-progress ordering session ─────────────────────────
@@ -3430,7 +3455,7 @@ export async function handleVendorOrderAction(
         `💰 ${formatFCFA(Number(order.total_price))}`,
         ``,
         `Thank you!`,
-      ].join('\n'), payLang))
+      ].join('\n'), payLang), { context: 'payment_confirmation', relatedId: order.id })
     }
     return ok()
   }

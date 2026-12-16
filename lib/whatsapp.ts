@@ -16,6 +16,7 @@ import { metaSendText, metaSendTemplate } from '@/lib/whatsapp/providers/meta'
 import type { ProviderName, ProviderSendResult } from '@/lib/whatsapp/providers/types'
 import type { TemplateSpec, LoggedTemplate } from '@/lib/whatsapp/templateTypes'
 import { windowOpen } from '@/lib/whatsapp/window'
+import { tpl, itemsLine } from '@/lib/whatsapp/templates'
 import { blockedByTestGuard } from '@/lib/testGuard'
 import { enqueueFailedSend } from '@/lib/messageRetry'
 import { formatFCFA } from '@/lib/money'
@@ -31,6 +32,8 @@ export function whatsappProvider(): ProviderName {
 // template for this message.
 export const NO_TEMPLATE_CODE = 'no_template'
 export const NO_TEMPLATE_TEXT = 'skipped: no template'
+// Meta: the template doesn't exist (yet) in that language.
+export const TEMPLATE_MISSING = '132001'
 
 // Twilio rejects WhatsApp bodies over 1600 chars (error 21617). We use a
 // slightly tighter cap so the suffix added when continuing across parts
@@ -186,7 +189,13 @@ async function sendOutsideWindow(to: string, message: string, opts: SendOptions)
   if (blockedByTestGuard(to)) return { ok: false, status: 0, error: 'blocked by TEST_ONLY_PHONE_PREFIX', errorCode: 'test_guard' }
   if (opts.template) {
     const lang = opts.template.lang ?? await getLangByPhone(to)
-    return sendWhatsAppRaw(to, message, opts, { kind: 'template', spec: opts.template, lang })
+    const r = await sendWhatsAppRaw(to, message, opts, { kind: 'template', spec: opts.template, lang })
+    // 132001: no approved template in that language (e.g. EN still under
+    // review / rejected) → the French one.
+    if (!r.ok && r.errorCode === TEMPLATE_MISSING && lang === 'en') {
+      return sendWhatsAppRaw(to, message, opts, { kind: 'template', spec: opts.template, lang: 'fr' })
+    }
+    return r
   }
   const dest = `+${to.replace(/^whatsapp:/i, '').replace(/\D/g, '')}`
   console.warn(`[whatsapp] ${NO_TEMPLATE_TEXT} context=${opts.context ?? '-'} to=${dest} (outside the 24 h window)`)
@@ -356,6 +365,7 @@ export async function notifyCustomerOrderPlaced(
 
   await sendWhatsApp(customerPhone, msg, {
     context: 'order_notification', relatedId: order.id, ...opts,
+    template: { ...tpl.commandeRecue(id4, restaurantName, itemsLine(items), formatFCFA(Number(order.total_price)), trackingUrl), lang },
   })
 }
 
@@ -374,6 +384,7 @@ export async function notifyCustomerOrderConfirmed(
   )
   await sendWhatsApp(customerPhone, msg, {
     context: 'order_status_update', relatedId: order.id, ...opts,
+    template: { ...tpl.commandeConfirmee(id4, restaurantName), lang },
   })
 }
 
@@ -416,6 +427,10 @@ export async function notifyCustomerOrderReady(
       )
   await sendWhatsApp(customerPhone, msg, {
     context: 'order_status_update', relatedId: order.id, ...opts,
+    template: {
+      ...(order.fulfilment === 'delivery' ? tpl.commandePreteLivraison(id4, restaurantName) : tpl.commandePreteRetrait(id4, restaurantName)),
+      lang,
+    },
   })
 }
 
@@ -437,7 +452,7 @@ export async function notifyCustomerOutForDelivery(
     `🛵 Votre commande #${id4} est en route — ${restaurantName}.\n\nCode de livraison : *${code}* — donnez-le au livreur seulement à la réception.\nOu répondez *reçu* quand elle arrive.`,
     `🛵 Your order #${id4} is on its way — ${restaurantName}.\n\nDelivery code: *${code}* — give it to the rider only when you receive it.\nOr reply *received* when it arrives.`,
     lang,
-  ), { context: 'order_status_update', relatedId: order.id, ...opts, secrets: [code] })
+  ), { context: 'order_status_update', relatedId: order.id, ...opts, secrets: [code], template: { ...tpl.commandeEnRoute(id4, restaurantName), lang } })
 }
 
 export async function notifyCustomerOrderDelivered(
@@ -479,5 +494,6 @@ export async function notifyCustomerOrderCancelled(
   )
   await sendWhatsApp(customerPhone, msg, {
     context: 'order_status_update', relatedId: order.id, ...opts,
+    template: { ...tpl.commandeAnnulee(id4, restaurantName), lang },
   })
 }
