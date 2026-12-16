@@ -17,6 +17,8 @@ import { normalizeLogNumber, type MessageStatus } from '@/lib/messageLog'
 import { requeueFromStatusCallback } from '@/lib/messageRetry'
 import { smsFallbackForLog } from '@/lib/smsFallback'
 
+export const META_WINDOW_CLOSED = '131047'
+
 // Delivery is monotonic: callbacks can arrive out of order, and a late
 // 'sent' arriving after 'delivered' must not walk the row backwards.
 // Terminal states (failed/undelivered) always win — they carry the error.
@@ -100,6 +102,12 @@ export async function applyDeliveryStatus(u: DeliveryUpdate): Promise<void> {
     // transition into a terminal state, so a duplicate callback doesn't
     // count as another failed attempt.
     if ((status === 'failed' || status === 'undelivered') && current !== status && !error) {
+      // Meta 131047: free text after the 24-hour window closed — send the
+      // message's template once; the SMS backup only when that isn't possible.
+      if (errorCode === META_WINDOW_CLOSED) {
+        const { resendWithTemplate } = await import('@/lib/whatsapp')
+        if (await resendWithTemplate(existing.id as string)) return
+      }
       await requeueFromStatusCallback(existing.id as string, errorCode)
       // Outside the 24 h window / not reachable: one SMS instead, for login
       // codes and the key confirmations only (lib/smsFallback.ts).

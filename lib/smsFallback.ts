@@ -22,7 +22,10 @@ import { formatEventDates, formatEventDay, isMultiDay, EVENT_DATE_COLUMNS } from
 import { formatAmount } from '@/lib/money'
 import { SITE_URL } from '@/lib/siteUrl'
 
-export const FALLBACK_ERROR_CODES = new Set(['63016', '63015'])
+// Twilio 63016 / 63015; Meta 131047 (window closed, no template sent),
+// 131026 (undeliverable), 131030 (test number: recipient not allowed);
+// no_template (Meta, window closed and this message has no template).
+export const FALLBACK_ERROR_CODES = new Set(['63016', '63015', '131047', '131026', '131030', 'no_template'])
 const STALE_MS = 30 * 60 * 1000
 const BASE_URL = SITE_URL
 

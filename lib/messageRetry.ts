@@ -39,7 +39,9 @@ export const RETRYABLE_CONTEXTS: ReadonlySet<string> = new Set([
 //   63018 — WhatsApp channel rate limit
 //   20429 — too many concurrent API requests
 //   14107 — SMS send rate limit
-export const RETRYABLE_ERROR_CODES: ReadonlySet<string> = new Set(['63038', '63018', '20429', '14107'])
+//   Meta: 130429 (throughput), 131056 (pair rate limit), 131000 / 131016
+//   (temporary error / service unavailable), 80007 (rate limit)
+export const RETRYABLE_ERROR_CODES: ReadonlySet<string> = new Set(['63038', '63018', '20429', '14107', '130429', '131056', '131000', '131016', '80007'])
 
 /** HTTP status 0 = network failure, 429 = throttled, 5xx = Twilio outage. */
 export function isRetryableFailure(errorCode: string | null | undefined, httpStatus?: number): boolean {

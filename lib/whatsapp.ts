@@ -1,14 +1,36 @@
 // WhatsApp notification service — server-only. One interface for every
-// caller; the provider behind it is Twilio (lib/whatsapp/providers).
+// caller; the provider behind it (lib/whatsapp/providers) is chosen by
+// WHATSAPP_PROVIDER = 'twilio' (default) | 'meta'. Switching back is the
+// rollback.
+//
+// Meta's 24-hour rule (lib/whatsapp/window.ts): free text only reaches a
+// number that wrote to us in the last 24 h. Outside it, the caller's
+// template (opts.template) goes instead; without one the message is logged
+// "skipped: no template" and the SMS backup takes over where it exists
+// (lib/smsFallback.ts). Bot replies answer a message just received, so they
+// always go as text.
 
 import { logMessage, type SendOptions } from '@/lib/messageLog'
 import { twilioSendText } from '@/lib/whatsapp/providers/twilio'
+import { metaSendText, metaSendTemplate } from '@/lib/whatsapp/providers/meta'
+import type { ProviderName, ProviderSendResult } from '@/lib/whatsapp/providers/types'
+import type { TemplateSpec, LoggedTemplate } from '@/lib/whatsapp/templateTypes'
+import { windowOpen } from '@/lib/whatsapp/window'
 import { blockedByTestGuard } from '@/lib/testGuard'
 import { enqueueFailedSend } from '@/lib/messageRetry'
 import { formatFCFA } from '@/lib/money'
 
 // Re-exported so callers can type their options without a second import.
 export type { SendOptions } from '@/lib/messageLog'
+
+export function whatsappProvider(): ProviderName {
+  return process.env.WHATSAPP_PROVIDER === 'meta' ? 'meta' : 'twilio'
+}
+
+// Error code / text logged when the window is closed and there is no
+// template for this message.
+export const NO_TEMPLATE_CODE = 'no_template'
+export const NO_TEMPLATE_TEXT = 'skipped: no template'
 
 // Twilio rejects WhatsApp bodies over 1600 chars (error 21617). We use a
 // slightly tighter cap so the suffix added when continuing across parts
@@ -101,22 +123,41 @@ export interface SendResult {
 // a message_log row. The row is inserted AFTER the send so a logging
 // outage can't delay or block the message; awaited so serverless doesn't
 // freeze the function before the insert lands.
-async function sendWhatsAppRaw(to: string, message: string, opts: SendOptions = {}): Promise<SendResult> {
+type SendMode =
+  | { kind: 'text' }
+  | { kind: 'template'; spec: TemplateSpec; lang: Lang }
+
+async function sendWhatsAppRaw(to: string, message: string, opts: SendOptions = {}, mode: SendMode = { kind: 'text' }): Promise<SendResult> {
   if (blockedByTestGuard(to)) return { ok: false, status: 0, error: 'blocked by TEST_ONLY_PHONE_PREFIX', errorCode: 'test_guard' }
 
-  const r = await twilioSendText(to, message)
-  const logBase = { channel: 'whatsapp' as const, from: r.from, to: r.to, body: message, ...opts }
+  const provider = whatsappProvider()
+  let r: ProviderSendResult
+  let loggedTemplate: LoggedTemplate | null = null
+  if (provider === 'meta') {
+    if (mode.kind === 'template') {
+      r = await metaSendTemplate(to, mode.spec, mode.lang)
+      loggedTemplate = { ...mode.spec, lang: mode.lang, sent: true }
+    } else {
+      r = await metaSendText(to, message)
+      // Kept so a 131047 (window closed after all) can resend it once.
+      if (opts.template) loggedTemplate = { ...opts.template, sent: false }
+    }
+  } else {
+    r = await twilioSendText(to, message)
+  }
+  const logBase = { channel: 'whatsapp' as const, from: r.from, to: r.to, body: message, ...opts, provider, loggedTemplate }
 
   // A refused notification is queued for a later retry when the cause is
-  // temporary (trial daily cap 63038, rate limits, network, Twilio 5xx) —
-  // see lib/messageRetry.ts. Retries themselves (opts.retryOf) are tracked
-  // by the runner, not re-queued.
+  // temporary (trial daily cap 63038, rate limits, network, 5xx) — see
+  // lib/messageRetry.ts. Retries themselves (opts.retryOf) are tracked by
+  // the runner, not re-queued.
   const queueIfRetryable = async (logId: string | null, httpStatus: number, code: string | null, error: string) => {
     if (opts.retryOf) return
     if (opts.secrets?.length) return   // a code is never stored for a retry
     const queued = await enqueueFailedSend({
       to: r.to, body: message, context: opts.context, relatedId: opts.relatedId,
       customerId: opts.customerId, logId, errorCode: code, error, httpStatus,
+      template: provider === 'meta' ? (opts.template ?? null) : null,
     })
     console.error(`[whatsapp] send FAILED context=${opts.context ?? '-'} related=${opts.relatedId ?? '-'} to=${r.to} code=${code ?? httpStatus} → ${queued ? 'QUEUED for retry' : 'not retried'}`)
   }
@@ -126,11 +167,55 @@ async function sendWhatsAppRaw(to: string, message: string, opts: SendOptions = 
     else console.error(`[whatsapp] send FAILED to=${r.to} status=${r.httpStatus} body=${r.rawError ?? ''}`)
     const logId = await logMessage({ ...logBase, status: 'failed', errorCode: r.errorCode ?? null, errorMessage: r.errorDetail ?? null })
     await queueIfRetryable(logId, r.httpStatus, r.errorCode ?? null, r.errorDetail ?? '')
+    // Meta refuses some sends at once (e.g. 131030, a number not allowed on
+    // the test number): same SMS backup as when the webhook reports it.
+    if (provider === 'meta' && logId && r.errorCode && opts.context !== 'verification_code') {
+      const { smsFallbackForLog } = await import('@/lib/smsFallback')
+      await smsFallbackForLog(logId, r.errorCode)
+    }
     return { ok: false, status: r.httpStatus, error: r.rawError, errorCode: r.errorCode ?? undefined, logId }
   }
-  console.log(`[whatsapp] send ok to=${r.to} id=${r.id ?? '-'} providerStatus=${r.providerStatus ?? '-'}`)
+  console.log(`[whatsapp] send ok (${provider}${mode.kind === 'template' ? ` template ${mode.spec.name}` : ''}) to=${r.to} id=${r.id ?? '-'} providerStatus=${r.providerStatus ?? '-'}`)
   const logId = await logMessage({ ...logBase, status: 'queued', twilioSid: r.id ?? null })
   return { ok: true, status: r.httpStatus, sid: r.id, twilioStatus: r.providerStatus, logId }
+}
+
+// Meta, window closed: the template, or "skipped: no template" + the SMS
+// backup (logged as a failed WhatsApp row so the admin log shows it).
+async function sendOutsideWindow(to: string, message: string, opts: SendOptions): Promise<SendResult> {
+  if (blockedByTestGuard(to)) return { ok: false, status: 0, error: 'blocked by TEST_ONLY_PHONE_PREFIX', errorCode: 'test_guard' }
+  if (opts.template) {
+    const lang = opts.template.lang ?? await getLangByPhone(to)
+    return sendWhatsAppRaw(to, message, opts, { kind: 'template', spec: opts.template, lang })
+  }
+  const dest = `+${to.replace(/^whatsapp:/i, '').replace(/\D/g, '')}`
+  console.warn(`[whatsapp] ${NO_TEMPLATE_TEXT} context=${opts.context ?? '-'} to=${dest} (outside the 24 h window)`)
+  const logId = await logMessage({
+    channel: 'whatsapp', from: process.env.NEXT_PUBLIC_WHATSAPP_BOT_NUMBER ?? '', to: dest, body: message, ...opts,
+    provider: 'meta', status: 'failed', errorCode: NO_TEMPLATE_CODE, errorMessage: NO_TEMPLATE_TEXT,
+  })
+  // Login codes: the code routes send their own SMS on any WhatsApp failure.
+  if (logId && opts.context !== 'verification_code') {
+    const { smsFallbackForLog } = await import('@/lib/smsFallback')
+    await smsFallbackForLog(logId, NO_TEMPLATE_CODE)
+  }
+  return { ok: false, status: 0, error: NO_TEMPLATE_TEXT, errorCode: NO_TEMPLATE_CODE, logId }
+}
+
+// A free-text send Meta refused with 131047 (the window had closed after
+// all): its template, once. Returns true when the template went out.
+export async function resendWithTemplate(logId: string): Promise<boolean> {
+  const { supabaseAdmin } = await import('@/lib/supabaseAdmin')
+  const { data: row } = await supabaseAdmin.from('message_log').select('*').eq('id', logId).maybeSingle()
+  const t = row?.template as LoggedTemplate | null | undefined
+  if (!row || !t || t.sent || t.resent) return false
+  await supabaseAdmin.from('message_log').update({ template: { ...t, resent: true } }).eq('id', logId)
+  const lang = t.lang ?? await getLangByPhone(row.to_number as string)
+  const r = await sendWhatsAppRaw(row.to_number as string, (row.body as string) ?? '', {
+    context: (row.context as string) ?? undefined, relatedId: row.related_id as string | null,
+    customerId: row.customer_id as string | null, retryOf: 'template_resend',
+  }, { kind: 'template', spec: { name: t.name, params: t.params, button: t.button }, lang })
+  return r.ok
 }
 
 // Splits a long WhatsApp body into chunks ≤ MAX_WHATSAPP_LENGTH. Prefers
@@ -181,6 +266,11 @@ export function splitWhatsAppMessage(message: string, max = MAX_WHATSAPP_LENGTH)
 // message_log row per chunk (they're separate Twilio messages with separate
 // delivery receipts), all sharing the same context.
 export async function sendWhatsApp(to: string, message: string, opts: SendOptions = {}): Promise<SendResult> {
+  // Meta: outside the 24-hour window only a template goes through. A bot
+  // reply answers a message we just got, so its window is open.
+  if (whatsappProvider() === 'meta' && opts.context !== 'bot_reply' && !(await windowOpen(to))) {
+    return sendOutsideWindow(to, message, opts)
+  }
   if (message.length <= MAX_WHATSAPP_LENGTH) {
     return sendWhatsAppRaw(to, message, opts)
   }

@@ -13,7 +13,7 @@
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { RETRYABLE_CONTEXTS } from '@/lib/messageRetry'
 import { SITE_URL } from '@/lib/siteUrl'
-import type { TemplateSpec } from '@/lib/whatsapp/templateTypes'
+import type { TemplateSpec, LoggedTemplate } from '@/lib/whatsapp/templateTypes'
 import type { ProviderName } from '@/lib/whatsapp/providers/types'
 
 // Bodies are kept for the admin log preview and for debugging a failed
@@ -76,8 +76,8 @@ interface LogInput extends SendOptions {
   errorCode?:    string | null
   errorMessage?: string | null
   provider?:     ProviderName
-  /** The template actually sent (Meta), stored for a retry. */
-  sentTemplate?: TemplateSpec | null
+  /** Meta: the template sent, or the fallback of a free-text send. */
+  loggedTemplate?: LoggedTemplate | null
 }
 
 // Postgres rejects a malformed uuid outright, which would fail the whole
@@ -150,7 +150,8 @@ export async function logMessage(input: LogInput): Promise<string | null> {
         // only for Meta sends, so Twilio logging works before that SQL.
         ...(input.provider === 'meta' ? {
           provider: 'meta',
-          template: input.sentTemplate && !input.secrets?.length ? input.sentTemplate : null,
+          // Never a code: not for login codes nor messages with secrets.
+          template: input.loggedTemplate && !input.secrets?.length && input.context !== 'verification_code' ? input.loggedTemplate : null,
         } : {}),
       })
       .select('id')
