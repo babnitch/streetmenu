@@ -13,6 +13,8 @@
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { RETRYABLE_CONTEXTS } from '@/lib/messageRetry'
 import { SITE_URL } from '@/lib/siteUrl'
+import type { TemplateSpec } from '@/lib/whatsapp/templateTypes'
+import type { ProviderName } from '@/lib/whatsapp/providers/types'
 
 // Bodies are kept for the admin log preview and for debugging a failed
 // send; the full text is rarely needed and some of it is PII, so we store
@@ -59,6 +61,9 @@ export interface SendOptions {
   /** Secrets in the body (a hand-over code): stored masked in the log and
    *  never queued for a retry. */
   secrets?:    string[]
+  /** Meta: the template to use when the 24-hour window is closed. Ignored
+   *  by Twilio. Never carries a secret unless `secrets` lists it. */
+  template?:   TemplateSpec
 }
 
 interface LogInput extends SendOptions {
@@ -70,6 +75,9 @@ interface LogInput extends SendOptions {
   twilioSid?:    string | null
   errorCode?:    string | null
   errorMessage?: string | null
+  provider?:     ProviderName
+  /** The template actually sent (Meta), stored for a retry. */
+  sentTemplate?: TemplateSpec | null
 }
 
 // Postgres rejects a malformed uuid outright, which would fail the whole
@@ -128,6 +136,12 @@ export async function logMessage(input: LogInput): Promise<string | null> {
         context:       input.context ?? null,
         related_id:    asUuid(input.relatedId),
         customer_id:   asUuid(input.customerId),
+        // provider / template columns: supabase-whatsapp-meta.sql. Written
+        // only for Meta sends, so Twilio logging works before that SQL.
+        ...(input.provider === 'meta' ? {
+          provider: 'meta',
+          template: input.sentTemplate && !input.secrets?.length ? input.sentTemplate : null,
+        } : {}),
       })
       .select('id')
       .maybeSingle()

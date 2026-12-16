@@ -19,6 +19,7 @@
 // loads it lazily.
 
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
+import type { TemplateSpec } from '@/lib/whatsapp/templateTypes'
 
 // ── Rules ─────────────────────────────────────────────────────────────────────
 
@@ -70,6 +71,7 @@ export interface FailedSend {
   errorCode?:  string | null
   error?:      string | null
   httpStatus?: number
+  template?:   TemplateSpec | null  // Meta template to resend with
 }
 
 function bareNumber(to: string): string {
@@ -93,6 +95,8 @@ export async function enqueueFailedSend(f: FailedSend): Promise<boolean> {
       next_attempt_at: new Date(Date.now() + backoffMs(1)).toISOString(),
       last_error_code: f.errorCode ?? (f.httpStatus !== undefined ? `http_${f.httpStatus}` : null),
       last_error:      (f.error ?? '').slice(0, 500) || null,
+      // template column: supabase-whatsapp-meta.sql (only Meta sends set it)
+      ...(f.template ? { template: f.template } : {}),
     })
     if (error) {
       console.error(`[message-retry] enqueue FAILED to=${f.to} context=${f.context}: ${error.message}`)
@@ -136,7 +140,7 @@ export async function requeueFromStatusCallback(logId: string, errorCode: string
 
     const { data: log } = await supabaseAdmin
       .from('message_log')
-      .select('id, channel, to_number, body, context, related_id, customer_id')
+      .select('*')
       .eq('id', logId)
       .maybeSingle()
     if (!log || log.channel !== 'whatsapp' || !log.body) return
@@ -154,6 +158,7 @@ export async function requeueFromStatusCallback(logId: string, errorCode: string
       next_attempt_at: new Date(Date.now() + backoffMs(1)).toISOString(),
       last_error_code: errorCode,
       last_error:      `Twilio error ${errorCode} (status callback)`,
+      ...(log.template ? { template: log.template } : {}),
     })
     // 23505 = a duplicate callback for the same message already queued it.
     if (error && error.code !== '23505') {
@@ -177,7 +182,7 @@ export interface RetrySendResult {
 }
 
 export interface RetryDeps {
-  send: (to: string, body: string, opts: { context?: string | null; relatedId?: string | null; customerId?: string | null; retryOf: string }) => Promise<RetrySendResult>
+  send: (to: string, body: string, opts: { context?: string | null; relatedId?: string | null; customerId?: string | null; retryOf: string; template?: TemplateSpec }) => Promise<RetrySendResult>
 }
 
 export const liveRetryDeps: RetryDeps = {
@@ -188,6 +193,7 @@ export const liveRetryDeps: RetryDeps = {
       relatedId:  opts.relatedId,
       customerId: opts.customerId,
       retryOf:    opts.retryOf,
+      template:   opts.template,
     })
   },
 }
@@ -230,7 +236,7 @@ export async function runMessageRetries(
 
   let dueQ = supabaseAdmin
     .from('message_retry_queue')
-    .select('id, to_number, body, context, related_id, customer_id, attempts')
+    .select('*')   // * so the template column (Meta SQL) is read when it exists
     .eq('status', 'pending')
     .lte('next_attempt_at', nowIso)
   if (opts.ids) dueQ = dueQ.in('id', opts.ids)
@@ -257,6 +263,7 @@ export async function runMessageRetries(
       relatedId:  row.related_id as string | null,
       customerId: row.customer_id as string | null,
       retryOf:    row.id as string,
+      template:   (row.template as TemplateSpec | null | undefined) ?? undefined,
     })
     const attempts = Number(row.attempts ?? 0) + 1
 
