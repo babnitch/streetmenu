@@ -8,7 +8,11 @@
 //
 // Rules: only sources an admin approved (event_discovery_sources), never a
 // blocked site (lib/discovery/blocklist.ts), robots.txt read every night, one
-// request a second per site at most (more if the site asks). Facts and links
+// request a second per site at most — slower when the site asks (robots
+// crawl-delay) or when the source says so (min_delay_ms).
+// Readers by source kind: 'rss' = RSS feed + schema.org Event JSON-LD on
+// each page; 'rss_jdc' = RSS feed + Journal du Cameroun's page header
+// (lib/discovery/jdc.ts). Facts and links
 // only. Nothing is published: candidates wait in Admin → Événements.
 
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
@@ -21,6 +25,7 @@ import { isBlockedUrl } from './blocklist'
 import { BOT_TOKEN, robotsFromResponse, type Robots } from './robots'
 import { parseRssItems, extractJsonLdEvents, toFoundEvent, type FoundEvent } from './parse'
 import { titleKey, classifyAgainst, DUPLICATE_SCORE, titleSimilarity } from './dedupe'
+import { JDC_KIND, parseJdcEvent, isJdcEventUrl } from './jdc'
 
 const NIL = '00000000-0000-0000-0000-000000000000'
 const MAX_PAGES_PER_SOURCE = 200
@@ -57,7 +62,18 @@ export const liveDeps: DiscoveryDeps = {
   today: () => todayInDouala(),
 }
 
-interface Source { id: string; domain: string; kind: string; feed_url: string; status: string }
+interface Source { id: string; domain: string; kind: string; feed_url: string; status: string; min_delay_ms?: number | null }
+
+const FEED_KINDS = new Set(['rss', JDC_KIND])
+
+// The facts on one page, read the way its source's kind says.
+function eventsOnPage(kind: string, html: string, url: string, categoryHint: string | null, cities: string[]): FoundEvent[] {
+  if (kind === JDC_KIND) {
+    const f = parseJdcEvent(html, url, cities)
+    return f ? [f] : []
+  }
+  return extractJsonLdEvents(html).map(e => toFoundEvent(e, url, categoryHint, cities)).filter((f): f is FoundEvent => !!f)
+}
 
 const sameSite = (url: string, domain: string): boolean => {
   try { return new URL(url).hostname.replace(/^www\./, '') === domain.replace(/^www\./, '') } catch { return false }
@@ -68,7 +84,13 @@ const pathOf = (url: string): string => { const u = new URL(url); return u.pathn
 class SiteGate {
   private robots = new Map<string, Robots>()
   private lastAt = new Map<string, number>()
+  private minDelay = new Map<string, number>()
   constructor(private deps: DiscoveryDeps) {}
+
+  /** A slower pace for one site (the source's min_delay_ms). */
+  pace(domain: string, ms: number | null | undefined): void {
+    if (ms && ms > 1000) this.minDelay.set(domain.replace(/^www\./, ''), ms)
+  }
 
   async may(url: string): Promise<{ ok: true } | { ok: false; reason: string }> {
     if (isBlockedUrl(url)) return { ok: false, reason: 'blocked_site' }
@@ -93,7 +115,7 @@ class SiteGate {
 
   private async fetchRaw(url: string): Promise<FetchResult | null> {
     const host = new URL(url).host
-    const delayMs = Math.max(1000, (this.robots.get(host)?.crawlDelaySec ?? 0) * 1000)
+    const delayMs = Math.max(1000, (this.robots.get(host)?.crawlDelaySec ?? 0) * 1000, this.minDelay.get(host.replace(/^www\./, '')) ?? 0)
     const last = this.lastAt.get(host)
     if (last != null) {
       const wait = last + delayMs - Date.now()
@@ -117,14 +139,15 @@ async function addRunErrors(runId: string, errors: string[]): Promise<void> {
  *  when the link isn't on an approved source / can't be read. */
 export async function readApprovedEventPage(url: string, deps: DiscoveryDeps = liveDeps): Promise<FoundEvent[] | null> {
   if (isBlockedUrl(url)) return null
-  const { data: sources } = await supabaseAdmin.from('event_discovery_sources').select('domain')
+  const { data: sources } = await supabaseAdmin.from('event_discovery_sources').select('*')
     .eq('status', 'approved').is('deleted_at', null)
-  const domain = (sources ?? []).map(s => s.domain as string).find(d => sameSite(url, d))
-  if (!domain) return null
-  const res = await new SiteGate(deps).get(url)
+  const source = ((sources ?? []) as Source[]).find(s => sameSite(url, s.domain))
+  if (!source) return null
+  const gate = new SiteGate(deps)
+  gate.pace(source.domain, source.min_delay_ms)
+  const res = await gate.get(url)
   if (!res || res.status !== 200) return null
-  const cities = await deps.cities()
-  return extractJsonLdEvents(res.text).map(e => toFoundEvent(e, url, null, cities)).filter((f): f is FoundEvent => !!f)
+  return eventsOnPage(source.kind, res.text, url, null, await deps.cities())
 }
 
 // ── start ────────────────────────────────────────────────────────────────────
@@ -147,7 +170,7 @@ export async function startRun(deps: DiscoveryDeps = liveDeps, opts: { sourceIds
   const { data: run, error: runErr } = await supabaseAdmin.from('event_discovery_runs').insert({}).select('id').single()
   if (runErr || !run) throw new Error(`[discovery] run insert failed: ${runErr?.message}`)
 
-  let q = supabaseAdmin.from('event_discovery_sources').select('id, domain, kind, feed_url, status')
+  let q = supabaseAdmin.from('event_discovery_sources').select('*')
     .eq('status', 'approved').is('deleted_at', null)
   if (opts.sourceIds) q = q.in('id', opts.sourceIds)
   const { data: sources } = await q
@@ -156,13 +179,17 @@ export async function startRun(deps: DiscoveryDeps = liveDeps, opts: { sourceIds
   let listed = 0
 
   for (const s of (sources ?? []) as Source[]) {
-    if (s.kind !== 'rss') { errors.push(`${s.domain}: no reader for ${s.kind} yet`); continue }
+    if (!FEED_KINDS.has(s.kind)) { errors.push(`${s.domain}: no reader for ${s.kind} yet`); continue }
+    gate.pace(s.domain, s.min_delay_ms)
     if (!sameSite(s.feed_url, s.domain)) { errors.push(`${s.domain}: feed is on another site`); continue }
     const may = await gate.may(s.feed_url)
     if (!may.ok) { errors.push(`${s.domain}: feed refused (${may.reason})`); continue }
     const res = await gate.get(s.feed_url)
     if (!res || res.status !== 200) { errors.push(`${s.domain}: feed HTTP ${res?.status ?? 'error'}`); continue }
-    const items = parseRssItems(res.text, s.domain).slice(0, MAX_PAGES_PER_SOURCE)
+    // Journal du Cameroun: only its event pages (/evenements/<slug>/).
+    const items = parseRssItems(res.text, s.domain)
+      .filter(i => s.kind !== JDC_KIND || isJdcEventUrl(i.url))
+      .slice(0, MAX_PAGES_PER_SOURCE)
     if (!items.length) continue
     const { error } = await supabaseAdmin.from('event_discovery_pages').upsert(
       items.map(i => ({ run_id: run.id, source_id: s.id, url: i.url, domain: s.domain, category_hint: i.category })),
@@ -242,13 +269,15 @@ export async function runStep(deps: DiscoveryDeps = liveDeps, opts: { runId?: st
     .eq('run_id', run.id).eq('status', 'pending').order('created_at').limit(PAGES_PER_STEP)
   const sourceIds = Array.from(new Set((pages ?? []).map(p => p.source_id).filter(Boolean)))
   const { data: sources } = sourceIds.length
-    ? await supabaseAdmin.from('event_discovery_sources').select('id, domain, status').in('id', sourceIds).is('deleted_at', null)
+    ? await supabaseAdmin.from('event_discovery_sources').select('*').in('id', sourceIds).is('deleted_at', null)
     : { data: [] }
-  const approved = new Map((sources ?? []).filter(s => s.status === 'approved').map(s => [s.id as string, s.domain as string]))
+  const approvedSources = new Map(((sources ?? []) as Source[]).filter(s => s.status === 'approved').map(s => [s.id, s]))
+  const approved = new Map(Array.from(approvedSources.values()).map(s => [s.id, s.domain]))
 
   const cities = await deps.cities()
   const today = deps.today()
   const gate = new SiteGate(deps)
+  for (const src of Array.from(approvedSources.values())) gate.pace(src.domain, src.min_delay_ms)
   const errors: string[] = []
   let fetched = 0, added = 0, dups = 0
 
@@ -264,9 +293,8 @@ export async function runStep(deps: DiscoveryDeps = liveDeps, opts: { runId?: st
     fetched++
     if (!res || res.status !== 200) { await mark('failed', `http_${res?.status ?? 'error'}`); continue }
     try {
-      for (const ev of extractJsonLdEvents(res.text)) {
-        const f = toFoundEvent(ev, p.url, p.category_hint as string | null, cities)
-        if (!f) continue
+      const kind = approvedSources.get(p.source_id as string)?.kind ?? 'rss'
+      for (const f of eventsOnPage(kind, res.text, p.url, p.category_hint as string | null, cities)) {
         const outcome = await saveFound(f, { url: p.url, domain }, run.id, today)
         if (outcome === 'new') added++
         else if (outcome === 'duplicate') dups++

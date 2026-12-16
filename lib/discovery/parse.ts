@@ -31,7 +31,15 @@ export function decodeEntities(s: string): string {
     .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
     .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
     .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
-    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&(rsquo|lsquo|rdquo|ldquo|laquo|raquo|hellip|ndash|mdash|eacute|egrave|ecirc|agrave|acirc|ccedil|ocirc|icirc|ucirc|ugrave|euml|iuml|Eacute|Egrave|Agrave|Ccedil);/g, (_, n: string) => NAMED[n] ?? _)
+    .replace(/&amp;/g, '&')
+}
+
+const NAMED: Record<string, string> = {
+  rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', laquo: '«', raquo: '»', hellip: '…', ndash: '–', mdash: '—',
+  eacute: 'é', egrave: 'è', ecirc: 'ê', agrave: 'à', acirc: 'â', ccedil: 'ç', ocirc: 'ô', icirc: 'î', ucirc: 'û',
+  ugrave: 'ù', euml: 'ë', iuml: 'ï', Eacute: 'É', Egrave: 'È', Agrave: 'À', Ccedil: 'Ç',
 }
 
 const clean = (s: unknown, max: number): string | null => {
@@ -100,6 +108,13 @@ export function localParts(iso: unknown): { date: string; time: string | null } 
 }
 
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+
+/** Which of `cities` a piece of text names, or null. */
+export function cityInText(text: string | null | undefined, cities: string[]): string | null {
+  if (!text) return null
+  const ft = fold(text)
+  return cities.find(c => new RegExp(`(^|[^a-z])${fold(c).replace(/[^a-z0-9]/g, '.')}([^a-z]|$)`).test(ft)) ?? null
+}
 
 /** Which of `cities` the place is in, or null (another city: not ours). */
 export function cityOf(location: unknown, cities: string[]): string | null {
