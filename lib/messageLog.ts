@@ -117,6 +117,16 @@ export function maskSecrets(body: string, secrets: string[] | undefined): string
   return out
 }
 
+// Cuts at `max` UTF-16 units without splitting an emoji: half a surrogate
+// pair is invalid JSON, and the whole log insert was refused ("Empty or
+// invalid json") for any long bot reply cut inside an emoji.
+export function safeSlice(text: string, max: number): string {
+  if (text.length <= max) return text
+  const cut = text.slice(0, max)
+  const last = cut.charCodeAt(cut.length - 1)
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut
+}
+
 export async function logMessage(input: LogInput): Promise<string | null> {
   if (input.skipLog) return null
   try {
@@ -128,7 +138,7 @@ export async function logMessage(input: LogInput): Promise<string | null> {
         channel:       input.channel,
         from_number:   normalizeLogNumber(input.from),
         to_number:     normalizeLogNumber(input.to),
-        body:          maskSecrets(maskCodes(input.context, input.body ?? ''), input.secrets).slice(0,
+        body:          safeSlice(maskSecrets(maskCodes(input.context, input.body ?? ''), input.secrets),
           input.context && RETRYABLE_CONTEXTS.has(input.context) ? MAX_LOGGED_RETRYABLE_BODY : MAX_LOGGED_BODY),
         status:        input.status,
         error_code:    input.errorCode ?? null,
