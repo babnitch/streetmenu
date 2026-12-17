@@ -104,7 +104,7 @@ export async function GET(req: NextRequest) {
     .filter(p => ids.includes(p.target_id))
     .map(p => ({ promotion_id: p.id, event_id: p.target_id, placement: p.placement }))
   const featuredId = pickFeatured(
-    out.map(e => ({ id: e.id, is_featured: e.is_featured, firstDay: e.days[0]?.date ?? (e.date as string), bookings30d: seats30[e.id] ?? 0 })),
+    out.map(e => ({ id: e.id, is_featured: e.is_featured, firstDay: e.days[0]?.date ?? (e.date as string), bookings30d: seats30[e.id] ?? 0, hasPhoto: !!e.cover_photo })),
     promoted.filter(p => p.placement === 'top_list').map(p => p.event_id),
   )
 

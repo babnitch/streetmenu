@@ -11,7 +11,8 @@ import { eventCategoryIcon } from '@/lib/categoryLabels'
 // 1080 × 1350 upload). Any image shape fits whole: it is shown "contained"
 // over a blurred, cropped copy of itself, so older 16:9 covers are not cut.
 // No image (or low-data mode), or one that fails to load: a branded
-// placeholder with the category's emoji and the event name.
+// placeholder with the category's emoji. Never the event name: every place
+// that shows a poster already prints the title next to it.
 
 
 export default function EventPoster({
@@ -44,8 +45,7 @@ export default function EventPoster({
         </>
       ) : (
         <div className="absolute inset-0 flex flex-col items-center justify-center p-3 text-center text-white">
-          <span className="text-4xl mb-2" aria-hidden="true">{emoji}</span>
-          <span className="text-sm font-bold leading-tight line-clamp-3 drop-shadow">{title}</span>
+          <span className="text-4xl" aria-hidden="true">{emoji}</span>
           <span className="absolute bottom-2 text-[10px] font-semibold opacity-80 tracking-wide">TCHOP &amp; NDJOKA</span>
         </div>
       )}

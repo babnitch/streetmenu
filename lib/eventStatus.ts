@@ -68,17 +68,22 @@ export function fromPrice(days: ListingDay[]): number | null {
 // "À la une": admin pick (soonest) → active paid promotion → most bookings
 // (→ the soonest event when nobody has booked yet).
 export function pickFeatured(
-  events: Array<{ id: string; is_featured: boolean; firstDay: string | null; bookings30d: number }>,
+  events: Array<{ id: string; is_featured: boolean; firstDay: string | null; bookings30d: number; hasPhoto?: boolean }>,
   promotedIds: string[],
 ): string | null {
+  // Within each step an event WITH a photo wins (most events have none, and
+  // the slot looks best with a poster); the order of the steps is unchanged,
+  // so an admin pick or a paid promotion is never replaced by another event.
   const live = events.filter(e => e.firstDay)
-  const admin = live.filter(e => e.is_featured).sort((a, b) => (a.firstDay as string).localeCompare(b.firstDay as string))[0]
+  const photoFirst = <T extends { hasPhoto?: boolean }>(xs: T[]): T | undefined => xs.find(e => e.hasPhoto) ?? xs[0]
+  const soonest = (xs: typeof live) => [...xs].sort((a, b) => (a.firstDay as string).localeCompare(b.firstDay as string))
+  const admin = photoFirst(soonest(live.filter(e => e.is_featured)))
   if (admin) return admin.id
-  const paid = promotedIds.find(id => live.some(e => e.id === id))
-  if (paid) return paid
-  const best = [...live].sort((a, b) => b.bookings30d - a.bookings30d)[0]
-  if (best && best.bookings30d > 0) return best.id
+  const paid = photoFirst(promotedIds.map(id => live.find(e => e.id === id)).filter((e): e is typeof live[number] => !!e))
+  if (paid) return paid.id
+  const best = photoFirst([...live].filter(e => e.bookings30d > 0).sort((a, b) => b.bookings30d - a.bookings30d))
+  if (best) return best.id
   // No booking anywhere yet: the soonest upcoming event, so the slot is
   // never empty while there are events.
-  return [...live].sort((a, b) => (a.firstDay as string).localeCompare(b.firstDay as string))[0]?.id ?? null
+  return photoFirst(soonest(live))?.id ?? null
 }

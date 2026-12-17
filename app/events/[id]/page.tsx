@@ -11,7 +11,8 @@ import { supabase } from '@/lib/supabase'
 import { PUBLIC_EVENT_SELECT } from '@/lib/publicColumns'
 import { Event } from '@/types'
 import { useLanguage, useBi, pickBi } from '@/lib/languageContext'
-import { categoryLabel } from '@/lib/categoryLabels'
+import { categoryLabel, eventCategoryIcon } from '@/lib/categoryLabels'
+import { useDataMode } from '@/lib/dataMode'
 import TopNav from '@/components/TopNav'
 import { loginHref as loginGate } from '@/lib/lastPhone'
 import EventSocialPanel from '@/components/EventSocialPanel'
@@ -45,6 +46,7 @@ export default function EventDetailPage() {
   const router = useRouter()
   const { t, locale } = useLanguage()
   const bi = useBi()
+  const { isLowData } = useDataMode()
   const [event, setEvent] = useState<Event | null>(null)
   const [loading, setLoading] = useState(true)
   const [me, setMe] = useState<SessionUser | null>(null)
@@ -541,24 +543,46 @@ export default function EventDetailPage() {
         <Link href="/events" className="inline-flex items-center gap-1 text-sm font-semibold text-ink-secondary hover:text-ink-primary">
           {t('evt.back')}
         </Link>
-        <div className="mt-3 flex gap-4 items-start">
-          <div className="w-32 sm:w-40 flex-shrink-0">
-            <EventPoster src={event.cover_photo} focus={event.cover_focus} title={event.title} category={event.category}
-              className="w-full aspect-[4/5] shadow-card" sizes="160px" priority />
-            {event.cover_photo && event.photo_credit && (
-              <p className="mt-1 text-[10px] leading-tight text-ink-tertiary">{bi('Photo', 'Photo')} : {event.photo_credit}</p>
-            )}
-          </div>
-          <div className="min-w-0 pt-1">
-            <span className="inline-block bg-brand text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full">
-              {categoryLabel(event.category, locale)}
-            </span>
-            {isPast && (
-              <span className="inline-block ml-2 bg-ink-primary text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full">
-                ⏳ {bi('Passé', 'Past')}
+        {event.cover_photo && !isLowData ? (
+          <div className="mt-3 flex gap-4 items-start">
+            <div className="w-32 sm:w-40 flex-shrink-0">
+              <EventPoster src={event.cover_photo} focus={event.cover_focus} title={event.title} category={event.category}
+                className="w-full aspect-[4/5] shadow-card" sizes="160px" priority />
+              {event.cover_photo && event.photo_credit && (
+                <p className="mt-1 text-[10px] leading-tight text-ink-tertiary">{bi('Photo', 'Photo')} : {event.photo_credit}</p>
+              )}
+            </div>
+            <div className="min-w-0 pt-1">
+              <span className="inline-block bg-brand text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full">
+                {categoryLabel(event.category, locale)}
               </span>
-            )}
-            <h1 className="text-xl sm:text-2xl font-black text-ink-primary leading-tight mt-2">{event.title}</h1>
+              {isPast && (
+                <span className="inline-block ml-2 bg-ink-primary text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full">
+                  ⏳ {bi('Passé', 'Past')}
+                </span>
+              )}
+              <h1 className="text-xl sm:text-2xl font-black text-ink-primary leading-tight mt-2">{event.title}</h1>
+              <p className="text-sm text-ink-secondary mt-1">📅 {dateStr}</p>
+              {event.venue && <p className="text-sm text-ink-secondary">📍 {event.venue}</p>}
+              {infoOnly ? infoPrice && (
+                <p className="text-sm font-bold text-ink-primary mt-1">{infoPrice}</p>
+              ) : ticketsFrom !== null && (
+                <p className="text-sm font-bold text-ink-primary mt-1">
+                  {ticketsFrom === 0 ? bi('Gratuit', 'Free') : `${bi('Billets dès', 'Tickets from')} ${formatFCFA(ticketsFrom)}`}
+                </p>
+              )}
+            </div>
+          </div>
+        ) : (
+          // No photo (or Mode éco): no poster box — a slim band with the
+          // category, then the title across the full width.
+          <div className="mt-3">
+            <div className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-brand to-brand-darker text-white px-3 py-2">
+              <span className="text-lg leading-none" aria-hidden="true">{eventCategoryIcon(event.category)}</span>
+              <span className="text-sm font-bold">{categoryLabel(event.category, locale)}</span>
+              {isPast && <span className="ml-auto bg-white/20 text-[11px] font-bold px-2.5 py-0.5 rounded-full">⏳ {bi('Passé', 'Past')}</span>}
+            </div>
+            <h1 className="text-xl sm:text-2xl font-black text-ink-primary leading-tight mt-3">{event.title}</h1>
             <p className="text-sm text-ink-secondary mt-1">📅 {dateStr}</p>
             {event.venue && <p className="text-sm text-ink-secondary">📍 {event.venue}</p>}
             {infoOnly ? infoPrice && (
@@ -569,7 +593,7 @@ export default function EventDetailPage() {
               </p>
             )}
           </div>
-        </div>
+        )}
       </div>
 
       {/* Content */}

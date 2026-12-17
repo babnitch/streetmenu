@@ -49,6 +49,13 @@ async function main(): Promise<void> {
     assertEq(pickFeatured(ev.map(e => ({ ...e, is_featured: false })), []), 'b', 'then most bookings')
     assertEq(pickFeatured(ev.map(e => ({ ...e, is_featured: false, bookings30d: 0 })), []), 'b', 'nobody booked → soonest')
     assertEq(pickFeatured([], []), null, 'no event → none')
+    const ph = (id: string) => ev.map(e => ({ ...e, hasPhoto: e.id === id }))
+    assertEq(pickFeatured([...ph('x'), { id: 'd', is_featured: true, firstDay: '2026-11-20', bookings30d: 0, hasPhoto: true }], []), 'd', 'two admin picks → the one with a photo')
+    assertEq(pickFeatured(ph('b').map(e => ({ ...e, is_featured: false })), ['a', 'b']), 'b', 'two paid → the one with a photo')
+    assertEq(pickFeatured(ph('a').map(e => ({ ...e, is_featured: false })), []), 'a', 'booked ones → a photo beats more bookings')
+    assertEq(pickFeatured(ph('a').map(e => ({ ...e, is_featured: false, bookings30d: 0 })), []), 'a', 'nobody booked → soonest WITH a photo')
+    assertEq(pickFeatured(ph('a'), []), 'c', 'an admin pick without a photo still wins')
+    assertEq(pickFeatured(ph('b').map(e => ({ ...e, is_featured: false })), ['a']), 'a', 'a paid one without a photo still wins')
   })
 
   finish(SUITE)

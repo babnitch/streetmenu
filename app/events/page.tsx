@@ -14,6 +14,7 @@ import { matchesSearch } from '@/lib/textSearch'
 import SearchField from '@/components/SearchField'
 import MonthPicker from '@/components/MonthPicker'
 import EventPoster from '@/components/events/EventPoster'
+import DateTile from '@/components/events/DateTile'
 import SubscribeButton from '@/components/events/SubscribeButton'
 import { useBi, useLanguage } from '@/lib/languageContext'
 import { useCity } from '@/lib/cityContext'
@@ -229,7 +230,25 @@ export default function EventsPage() {
                   line={dot(formatEventDates(featured, locale, 'card'), featured.venue, priceText(featured.fromPrice), promotedBy[featured.id] ? bi('Sponsorisé', 'Sponsored') : null)} />
               </section>
             )}
-            {featured && !filtering && !isLowData && (
+            {featured && !filtering && !isLowData && !featured.cover_photo && (
+              <section aria-labelledby="featured-heading" className="mb-7">
+                <h2 id="featured-heading" className="text-xs font-bold tracking-widest text-ink-tertiary mb-2">{bi('À LA UNE', 'FEATURED')}</h2>
+                <PromoLink promo={promotedBy[featured.id]} href={`/events/${featured.id}`}
+                  className="flex items-center gap-3 rounded-2xl bg-ink-primary text-white p-3 sm:p-4 shadow-card">
+                  <DateTile day={upcomingDays(featured, today)[0] ?? featured.date} category={featured.category} dark />
+                  <div className="min-w-0 flex-1">
+                    {promotedBy[featured.id] && <span className="text-[10px] font-semibold opacity-80">{bi('Sponsorisé', 'Sponsored')}</span>}
+                    <p className="text-lg font-black leading-tight line-clamp-2">{featured.title}</p>
+                    <p className="text-xs opacity-90 mt-0.5">{formatEventDates(featured, locale, 'card')}</p>
+                    {(featured.venue || priceText(featured.fromPrice)) && (
+                      <p className="text-xs opacity-90 truncate">{[featured.venue && `📍 ${featured.venue}`, priceText(featured.fromPrice)].filter(Boolean).join(' · ')}</p>
+                    )}
+                  </div>
+                  <span className="flex-shrink-0 self-center bg-brand text-white text-xs font-bold px-3 py-2 rounded-full">{bi('Voir', 'See')} →</span>
+                </PromoLink>
+              </section>
+            )}
+            {featured && !filtering && !isLowData && !!featured.cover_photo && (
               <section aria-labelledby="featured-heading" className="mb-7">
                 <h2 id="featured-heading" className="text-xs font-bold tracking-widest text-ink-tertiary mb-2">{bi('À LA UNE', 'FEATURED')}</h2>
                 <PromoLink promo={promotedBy[featured.id]} href={`/events/${featured.id}`}
@@ -251,8 +270,20 @@ export default function EventsPage() {
             {week.length > 0 && !filtering && !isLowData && (
               <section aria-labelledby="week-heading" className="mb-7">
                 <h2 id="week-heading" className="text-base font-bold text-ink-primary mb-3">{bi('Cette semaine', 'This week')}</h2>
-                <div className="flex gap-3 overflow-x-auto pb-2 -mx-4 px-4 snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                  {week.map(({ e }) => (
+                <div className="flex items-start gap-3 overflow-x-auto pb-2 -mx-4 px-4 snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {week.map(({ e, first }) => !e.cover_photo ? (
+                    <PromoLink key={e.id} promo={promotedBy[e.id]} href={`/events/${e.id}`}
+                      className="flex-shrink-0 w-64 snap-start flex gap-3 bg-white rounded-2xl border border-divider p-3">
+                      <DateTile day={first} category={e.category} />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-ink-primary leading-tight line-clamp-2">{e.title}</p>
+                        {e.venue && <p className="text-xs text-ink-tertiary truncate mt-0.5">📍 {e.venue}</p>}
+                        <p className="text-xs text-ink-tertiary">
+                          {promotedBy[e.id] ? `${bi('Sponsorisé', 'Sponsored')} · ` : ''}{priceText(e.fromPrice) ?? ''}
+                        </p>
+                      </div>
+                    </PromoLink>
+                  ) : (
                     <PromoLink key={e.id} promo={promotedBy[e.id]} href={`/events/${e.id}`} className="flex-shrink-0 w-36 snap-start">
                       <EventPoster src={e.cover_photo} focus={e.cover_focus} title={e.title} category={e.category} tag={e.category ? categoryLabel(e.category, locale) : null} className="aspect-[4/5] w-full shadow-sm" sizes="144px" />
                       <p className="mt-1.5 text-sm font-semibold text-ink-primary leading-tight line-clamp-2">{e.title}</p>

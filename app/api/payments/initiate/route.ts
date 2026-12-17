@@ -21,7 +21,8 @@ export const dynamic = 'force-dynamic'
 export async function POST(req: NextRequest) {
   if (!pawapayConfigured()) return NextResponse.json({ error: PAYMENTS_UNAVAILABLE, code: 'payments_unavailable' }, { status: 503 })
   try {
-    const { orderId, phoneNumber } = await req.json() as { orderId?: string; phoneNumber?: string }
+    // An empty or non-JSON body is a bad request (400), not a server error.
+    const { orderId, phoneNumber } = await req.json().catch(() => ({})) as { orderId?: string; phoneNumber?: string }
     if (!orderId || !phoneNumber) {
       return NextResponse.json({ error: 'orderId et phoneNumber requis / required' }, { status: 400 })
     }
