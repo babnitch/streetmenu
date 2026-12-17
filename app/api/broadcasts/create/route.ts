@@ -12,7 +12,7 @@ import {
   isSubscriptionCity,
   eventCategories,
 } from '@/lib/subscriptions'
-import { createDeposit, detectMNO, mnoLabel, countryFromCity } from '@/lib/pawapay'
+import { createDeposit, detectMNO, mnoLabel, countryFromCity, pawapayConfigured, PAYMENTS_UNAVAILABLE } from '@/lib/pawapay'
 
 export const dynamic = 'force-dynamic'
 
@@ -32,6 +32,7 @@ export const dynamic = 'force-dynamic'
 // pending. Status → 'paid' on webhook → /api/broadcasts/[id]/send fires
 // the fan-out. Caller polls /api/broadcasts/[id] or relies on the webhook.
 export async function POST(req: NextRequest) {
+  if (!pawapayConfigured()) return NextResponse.json({ error: PAYMENTS_UNAVAILABLE, code: 'payments_unavailable' }, { status: 503 })
   await getRefData()
   const session = getSessionFromRequest(req)
   if (!session || session.role !== 'customer') {

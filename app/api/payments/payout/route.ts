@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { getSessionFromRequest } from '@/lib/auth'
 import { writeAudit } from '@/lib/audit'
-import { createPayout, countryFromCity, detectMNO } from '@/lib/pawapay'
+import { createPayout, countryFromCity, detectMNO, pawapayConfigured, PAYMENTS_UNAVAILABLE } from '@/lib/pawapay'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,6 +14,7 @@ export const dynamic = 'force-dynamic'
 // number (which is the same wallet for most vendors). Currency is derived
 // from the restaurant's city via countryFromCity.
 export async function POST(req: NextRequest) {
+  if (!pawapayConfigured()) return NextResponse.json({ error: PAYMENTS_UNAVAILABLE, code: 'payments_unavailable' }, { status: 503 })
   const session = getSessionFromRequest(req)
   if (!session || !['super_admin', 'admin'].includes(session.role)) {
     return NextResponse.json({ error: 'Non autorisé / Unauthorized' }, { status: 401 })

@@ -19,7 +19,7 @@ import { randomUUID } from 'crypto'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { writeAudit } from '@/lib/audit'
 import { sendWhatsApp, getLangByPhone, pickLang } from '@/lib/whatsapp'
-import { createRefund, checkRefundStatus, isPawaPayTimeout, type PawaPayStatus } from '@/lib/pawapay'
+import { createRefund, checkRefundStatus, isPawaPayTimeout, type PawaPayStatus, pawapayConfigured, PAYMENTS_UNAVAILABLE } from '@/lib/pawapay'
 import { closeReservation } from '@/lib/eventSeats'
 import { formatFCFA } from '@/lib/money'
 
@@ -49,6 +49,7 @@ export type StartRefundResult =
 export async function startRefund(p: {
   kind: RefundKind; targetId: string; amount: number; reason: string; cancelAfter: boolean; adminId: string | null; adminRole: string
 }): Promise<StartRefundResult> {
+  if (!pawapayConfigured()) return { ok: false, status: 503, error: PAYMENTS_UNAVAILABLE }
   const id = randomUUID()
   const { data, error } = await supabaseAdmin.rpc('start_refund', {
     p_id: id, p_kind: p.kind, p_target: p.targetId, p_amount: Math.round(p.amount),

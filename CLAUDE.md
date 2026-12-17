@@ -18,3 +18,18 @@
   `signup_sessions`, login challenges) and test fixtures in teardown.
 - Legal deletion requests keep **anonymising** personal data (lib/dataDeletion.ts),
   not deleting rows.
+
+## Branches and deploys
+
+- Work on branch `dev`; push it and give the user the Vercel preview link.
+  Never push to `main` except: merging `dev` when the user says "merge", or a
+  fix when the user says "hotfix" (then merge `main` back into `dev`).
+- Preview = same Supabase. Previews run with TEST_ONLY_PHONE_PREFIX (sends only
+  to the allowed numbers), no PawaPay (payments fail with a clear message), no
+  crons. On a preview use only test cities and test accounts.
+- Never write a real phone number in the repo (it is public). The Preview
+  allow-list lives only in Vercel.
+- SQL must keep the code on `main` working (add only, no rename/drop): it hits
+  production the moment it runs.
+- Before each push: affected suites + build; never a full run unless the user
+  says "full run".

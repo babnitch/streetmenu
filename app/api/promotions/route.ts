@@ -12,7 +12,7 @@ import {
   type Placement,
   type TargetType,
 } from '@/lib/promotions'
-import { createDeposit, detectMNO, mnoLabel, countryFromCity } from '@/lib/pawapay'
+import { createDeposit, detectMNO, mnoLabel, countryFromCity, pawapayConfigured, PAYMENTS_UNAVAILABLE } from '@/lib/pawapay'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,6 +25,7 @@ export const dynamic = 'force-dynamic'
 // the PawaPay deposit. On webhook COMPLETED the row flips to
 // status='pending_review' for admin approval.
 export async function POST(req: NextRequest) {
+  if (!pawapayConfigured()) return NextResponse.json({ error: PAYMENTS_UNAVAILABLE, code: 'payments_unavailable' }, { status: 503 })
   const session = getSessionFromRequest(req)
   if (!session || session.role !== 'customer') {
     return NextResponse.json({ error: 'Connexion requise / Login required' }, { status: 401 })

@@ -3,7 +3,7 @@ import { randomUUID } from 'crypto'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { getSessionFromRequest } from '@/lib/auth'
 import { writeAudit } from '@/lib/audit'
-import { createPayout, detectMNO, isPawaPayTimeout } from '@/lib/pawapay'
+import { createPayout, detectMNO, isPawaPayTimeout, pawapayConfigured, PAYMENTS_UNAVAILABLE } from '@/lib/pawapay'
 import { normalizePhone } from '@/lib/phone'
 
 export const dynamic = 'force-dynamic'
@@ -27,6 +27,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  if (!pawapayConfigured()) return NextResponse.json({ error: PAYMENTS_UNAVAILABLE, code: 'payments_unavailable' }, { status: 503 })
   const s = superAdmin(req)
   if (!s) return NextResponse.json({ error: 'Réservé au super admin / Super admin only' }, { status: 403 })
   const body = await req.json().catch(() => ({})) as Record<string, unknown>

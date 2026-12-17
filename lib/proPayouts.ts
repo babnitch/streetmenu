@@ -20,7 +20,7 @@
 import { randomUUID } from 'crypto'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { writeAudit } from '@/lib/audit'
-import { createPayout, checkPayoutStatus, detectMNO } from '@/lib/pawapay'
+import { createPayout, checkPayoutStatus, detectMNO, pawapayConfigured, PAYMENTS_UNAVAILABLE } from '@/lib/pawapay'
 import { isSandboxMoney } from '@/lib/protectedPayments'
 import { sendWhatsApp, getLangByPhone, pickLang } from '@/lib/whatsapp'
 import { formatFCFA } from '@/lib/money'
@@ -90,6 +90,7 @@ export async function toPayList(city: string | null = null): Promise<ToPay[]> {
 export type PayResult = { ok: true; payoutId: string; amount: number; status: string } | { ok: false; status: number; error: string }
 
 export async function payRestaurant(restaurantId: string, admin: { id: string; type: string }): Promise<PayResult> {
+  if (!pawapayConfigured()) return { ok: false, status: 503, error: PAYMENTS_UNAVAILABLE }
   const { data: r } = await supabaseAdmin.from('restaurants').select('id, name, whatsapp, payout_phone').eq('id', restaurantId).maybeSingle()
   if (!r) return { ok: false, status: 404, error: 'Restaurant introuvable / Restaurant not found' }
   const phone = (r.payout_phone as string | null) ?? (r.whatsapp as string | null)

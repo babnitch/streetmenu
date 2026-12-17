@@ -199,7 +199,18 @@ export function isPawaPayTimeout(e: unknown): boolean {
   return name === 'TimeoutError' || name === 'AbortError'
 }
 
+// No token = payments switched off (Vercel Preview has none on purpose): every
+// call fails at once with this message, before any network request. Callers
+// treat it as a definitive refusal (seats released, order not left pending).
+export const PAYMENTS_UNAVAILABLE =
+  'Paiement mobile indisponible sur cette version de test / Mobile payment unavailable on this test version'
+
+export function pawapayConfigured(): boolean {
+  return !!API_TOKEN
+}
+
 async function pawapayFetch(path: string, init: RequestInit): Promise<{ status: number; body: unknown }> {
+  if (!API_TOKEN) throw new Error(PAYMENTS_UNAVAILABLE)
   const url = `${BASE_URL}${path}`
 
   // Debug — strip when 401s are resolved. Logs token shape (NOT the token)

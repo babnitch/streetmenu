@@ -177,8 +177,8 @@ For the *what* of the product see `FUNCTIONAL-SPEC.md`. For the *how* see `TECHN
 
 ## 🔜 Phase 13 — Launch prep
 
-- [ ] Custom domain (tchopndjoka.com or similar) + DNS + SSL
-- [ ] Twilio production WhatsApp template approval
+- [x] Custom domain + DNS + SSL (done: tchopndjoka.com)
+- [x] ~~Twilio production WhatsApp template approval~~ superseded by Meta Cloud API templates (see step 3e)
 - [ ] PawaPay production keys + payout testing
 - [ ] Marketing site (currently `/` is the marketing surface too)
 - [ ] Legal: terms of service, privacy policy, refund policy
@@ -186,7 +186,7 @@ For the *what* of the product see `FUNCTIONAL-SPEC.md`. For the *how* see `TECHN
 - [ ] Error monitoring: Sentry
 - [ ] Pre-launch bug bash with 20 invited testers in Yaoundé
 - [ ] WhatsApp template livraison_assignee EN: rejected INCORRECT_CATEGORY. Propose a strictly transactional EN wording, show me first, then submit as livraison_assignee_v2 (en, UTILITY). Until then EN riders get the FR text.
-- [ ] Remove unused jose dependency (next push).
+- [x] Remove unused jose dependency.
 - [ ] Meta display name "Tchop et Ndjoka" still not applied: re-register if still "Kamit limited" on 18 Dec; else Meta support.
 - [ ] Step 3e: switch WHATSAPP_PROVIDER=meta once code_connexion + order templates are approved.
 

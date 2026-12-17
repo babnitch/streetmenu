@@ -8,7 +8,7 @@ import { notifyOrganizer } from '@/lib/eventRecipients'
 import { getSessionFromRequest } from '@/lib/auth'
 import { isEventOrganizer } from '@/lib/eventAuth'
 import { writeAudit } from '@/lib/audit'
-import { createDeposit, detectMNO, mnoLabel, countryFromCity } from '@/lib/pawapay'
+import { createDeposit, detectMNO, mnoLabel, countryFromCity, pawapayConfigured, PAYMENTS_UNAVAILABLE } from '@/lib/pawapay'
 import { tierAvailability, hasActiveTiers, totalMismatch, PICK_TIER_ERROR, PRICE_CHANGED_BOOKING_TEXT, type TicketTier } from '@/lib/tiers'
 import { canPayOnline, normalizeMode, modeFromLegacy } from '@/lib/paymentMode'
 import { generateReservationCode } from '@/lib/reservationCode'
@@ -37,6 +37,7 @@ export const dynamic = 'force-dynamic'
 // are responsible for flipping payment_status to 'paid' and firing the
 // notifyPaidReservation fan-out.
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+  if (!pawapayConfigured()) return NextResponse.json({ error: PAYMENTS_UNAVAILABLE, code: 'payments_unavailable' }, { status: 503 })
 
   // M6: platform switch — events off → 503 platform_off.
   const platformOff = await requireSideOn('events')

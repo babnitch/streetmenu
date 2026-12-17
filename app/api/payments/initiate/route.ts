@@ -3,7 +3,7 @@ import { requireSideOn } from '@/lib/platformSwitch'
 import { effectiveRestaurantMode } from '@/lib/modules'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { writeAudit } from '@/lib/audit'
-import { createDeposit, detectMNO, mnoLabel, countryFromCity } from '@/lib/pawapay'
+import { createDeposit, detectMNO, mnoLabel, countryFromCity, pawapayConfigured, PAYMENTS_UNAVAILABLE } from '@/lib/pawapay'
 import { rateLimit, rateLimitedResponse, clientIP } from '@/lib/rateLimit'
 import { canPayOnline } from '@/lib/paymentMode'
 import { readOrdersPause } from '@/lib/ordersPauseServer'
@@ -19,6 +19,7 @@ export const dynamic = 'force-dynamic'
 // for the client to poll. Caller is the web checkout flow OR the WhatsApp
 // ordering flow — both go through this same route.
 export async function POST(req: NextRequest) {
+  if (!pawapayConfigured()) return NextResponse.json({ error: PAYMENTS_UNAVAILABLE, code: 'payments_unavailable' }, { status: 503 })
   try {
     const { orderId, phoneNumber } = await req.json() as { orderId?: string; phoneNumber?: string }
     if (!orderId || !phoneNumber) {

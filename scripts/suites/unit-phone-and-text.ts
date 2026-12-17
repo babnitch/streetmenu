@@ -91,6 +91,10 @@ async function main(): Promise<void> {
     process.env.TEST_ONLY_PHONE_PREFIX = '+999'
     assertEq(blockedByTestGuard('whatsapp:+999280001'), false, '+999 allowed')
     assertEq(blockedByTestGuard('+237 699 00 00 02'), true, 'a real number blocked')
+    process.env.TEST_ONLY_PHONE_PREFIX = '+999, +41 79 000 00 01'
+    assertEq(blockedByTestGuard('whatsapp:+41790000001'), false, 'a listed number allowed (Preview: the tester)')
+    assertEq(blockedByTestGuard('+999280001'), false, '+999 still allowed with a list')
+    assertEq(blockedByTestGuard('+41790000002'), true, 'an unlisted number blocked')
     delete process.env.TEST_ONLY_PHONE_PREFIX
     assertEq(blockedByTestGuard('+237699000002'), false, 'unset (production) → no effect')
     if (before !== undefined) process.env.TEST_ONLY_PHONE_PREFIX = before
