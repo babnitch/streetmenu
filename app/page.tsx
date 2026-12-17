@@ -22,6 +22,7 @@ import { formatPrepTime } from '@/lib/prepTime'
 import { formatDeliveryTime } from '@/lib/delivery'
 import { percentOffLabel } from '@/lib/offers'
 import CardTag from '@/components/CardTag'
+import EventCompactCard from '@/components/events/EventCompactCard'
 import { cuisineText } from '@/lib/cuisineCategories'
 import { categoryLabel } from '@/lib/categoryLabels'
 import { todayInDouala, weekendWindow, weekendDay, listingDays } from '@/lib/weekend'
@@ -43,6 +44,8 @@ interface WeekendEvent extends EventWhen {
   id: string; title: string; category: string | null; venue?: string | null; cover_photo: string | null; cover_focus?: string | null
   date: string; end_date: string | null; time: string | null; end_time: string | null
   days: Array<{ date: string }>; fromPrice: number | null
+  /** The weekend day it is listed for (the date tile of a no-photo card). */
+  shownDay?: string
 }
 interface TodayOffer {
   kind: 'price' | 'free_delivery'
@@ -98,7 +101,7 @@ export default function HomePage() {
           .map(e => ({ e, day: weekendDay(e, listingDays(e, today), w) }))
           .filter((x): x is { e: WeekendEvent; day: string } => !!x.day)
           .sort((a, b) => a.day.localeCompare(b.day) || (a.e.time ?? '').localeCompare(b.e.time ?? ''))
-          .map(x => x.e)
+          .map(x => ({ ...x.e, shownDay: x.day }))
         // Home: a real poster first, date order kept inside each group.
         setWeekend(picturesFirst(list, e => (hasPicture(e.cover_photo) ? 0 : 2)).slice(0, 10))
       })
@@ -177,7 +180,11 @@ export default function HomePage() {
 
         {weekend.length > 0 && (
           <Row id="weekend" title={bi(`Ce week-end à ${city}`, `This weekend in ${city}`)} more={{ href: '/events', label: bi('Tout voir', 'See all') }}>
-            {weekend.map(e => (
+            {weekend.map(e => !e.cover_photo && !isLowData ? (
+              <EventCompactCard key={`w-${e.id}`} href={`/events/${e.id}`} day={e.shownDay ?? e.date} category={e.category}
+                title={e.title} venue={e.venue}
+                meta={e.fromPrice === null ? null : e.fromPrice === 0 ? bi('Gratuit', 'Free') : `${bi('dès', 'from')} ${formatFCFA(e.fromPrice)}`} />
+            ) : (
               <Card key={`w-${e.id}`} href={`/events/${e.id}`} image={img(e.cover_photo)} focus={e.cover_focus} fallback="🎉" poster
                 tag={e.category ? categoryLabel(e.category, locale) : null}
                 title={e.title} sub={formatEventWhen(e, locale, 'card')}
@@ -230,7 +237,10 @@ export default function HomePage() {
           <Row id="popular-events" title={popular.eventsPopular
             ? bi(`Événements populaires à ${city}`, `Popular events in ${city}`)
             : bi(`Prochains événements à ${city}`, `Upcoming events in ${city}`)} more={{ href: '/events', label: bi('Tout voir', 'See all') }}>
-            {popular.events.map(e => (
+            {popular.events.map(e => !e.cover_photo && !isLowData ? (
+              <EventCompactCard key={`e-${e.id}`} href={`/events/${e.id}`} day={tileDay(e)} category={e.category}
+                title={e.title} venue={e.venue} meta={eventPrice(e)} />
+            ) : (
               <Card key={`e-${e.id}`} href={`/events/${e.id}`} image={img(e.cover_photo)} focus={e.cover_focus} fallback="🎉" poster
                 tag={e.category ? categoryLabel(e.category, locale) : null}
                 title={e.title} sub={formatEventWhen(e, locale, 'card')}
@@ -267,6 +277,14 @@ export default function HomePage() {
 
 // One horizontal row: a heading (with "Tout voir" when given) and cards that
 // scroll sideways, edge to edge on a phone.
+// The day in a no-photo event's date tile: its start, or today while a
+// multi-day event is already running.
+function tileDay(e: EventWhen): string {
+  const today = todayInDouala()
+  const start = e.date ?? today
+  return start < today && e.end_date && e.end_date >= today ? today : start
+}
+
 function Row({ id, title, more, children }: { id: string; title: string; more?: { href: string; label: string }; children: React.ReactNode }) {
   const { isLowData } = useDataMode()
   if (isLowData) {
@@ -287,7 +305,7 @@ function Row({ id, title, more, children }: { id: string; title: string; more?: 
         <h2 id={`${id}-heading`} className="text-base font-bold text-ink-primary">{title}</h2>
         {more && <Link href={more.href} className="text-sm font-semibold text-brand-dark hover:underline flex-shrink-0">{more.label} →</Link>}
       </div>
-      <div className="flex gap-3 overflow-x-auto pb-2 -mx-4 px-4 snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="flex items-start gap-3 overflow-x-auto pb-2 -mx-4 px-4 snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {children}
       </div>
     </section>

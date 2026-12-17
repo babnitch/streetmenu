@@ -15,6 +15,7 @@ import SearchField from '@/components/SearchField'
 import MonthPicker from '@/components/MonthPicker'
 import EventPoster from '@/components/events/EventPoster'
 import DateTile from '@/components/events/DateTile'
+import { EventCompactBody, compactCardClass } from '@/components/events/EventCompactCard'
 import SubscribeButton from '@/components/events/SubscribeButton'
 import { useBi, useLanguage } from '@/lib/languageContext'
 import { useCity } from '@/lib/cityContext'
@@ -272,16 +273,9 @@ export default function EventsPage() {
                 <h2 id="week-heading" className="text-base font-bold text-ink-primary mb-3">{bi('Cette semaine', 'This week')}</h2>
                 <div className="flex items-start gap-3 overflow-x-auto pb-2 -mx-4 px-4 snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                   {week.map(({ e, first }) => !e.cover_photo ? (
-                    <PromoLink key={e.id} promo={promotedBy[e.id]} href={`/events/${e.id}`}
-                      className="flex-shrink-0 w-64 snap-start flex gap-3 bg-white rounded-2xl border border-divider p-3">
-                      <DateTile day={first} category={e.category} />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-ink-primary leading-tight line-clamp-2">{e.title}</p>
-                        {e.venue && <p className="text-xs text-ink-tertiary truncate mt-0.5">📍 {e.venue}</p>}
-                        <p className="text-xs text-ink-tertiary">
-                          {promotedBy[e.id] ? `${bi('Sponsorisé', 'Sponsored')} · ` : ''}{priceText(e.fromPrice) ?? ''}
-                        </p>
-                      </div>
+                    <PromoLink key={e.id} promo={promotedBy[e.id]} href={`/events/${e.id}`} className={compactCardClass}>
+                      <EventCompactBody day={first} category={e.category} title={e.title} venue={e.venue}
+                        meta={[promotedBy[e.id] ? bi('Sponsorisé', 'Sponsored') : null, priceText(e.fromPrice)].filter(Boolean).join(' · ') || null} />
                     </PromoLink>
                   ) : (
                     <PromoLink key={e.id} promo={promotedBy[e.id]} href={`/events/${e.id}`} className="flex-shrink-0 w-36 snap-start">
