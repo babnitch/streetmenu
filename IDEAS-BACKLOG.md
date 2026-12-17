@@ -242,6 +242,13 @@ All of these are nice-to-have. None of them justify a roadmap slot today.
 
 ---
 
+## 16. After launch
+
+- **Event sources needing permission:** Goethe-Institut Yaoundé, Institut Français du Cameroun, Tikoraa. ONGOO: excluded, no permission.
+- **"Sortir la nuit"** (bars/clubs publishing their nights) and **organiser social-links profiles**.
+
+---
+
 ## How to use this file
 
 When a new idea surfaces:

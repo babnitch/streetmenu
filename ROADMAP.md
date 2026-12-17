@@ -1,8 +1,8 @@
 # 🗺️ Tchop & Ndjoka — Project Roadmap (v4.0)
 
-**Last updated:** 2026-05-20
+**Last updated:** 2026-12-17
 **Status:** MVP live — pre-launch
-**Live URL:** https://streetmenu.vercel.app
+**Live URL:** https://www.tchopndjoka.com
 **Repo:** github.com/babnitch/streetmenu
 
 For the *what* of the product see `FUNCTIONAL-SPEC.md`. For the *how* see `TECHNICAL-REQUIREMENTS.md`. For unbuilt ideas see `IDEAS-BACKLOG.md`.
@@ -185,6 +185,10 @@ For the *what* of the product see `FUNCTIONAL-SPEC.md`. For the *how* see `TECHN
 - [ ] Analytics: Vercel Analytics or PostHog
 - [ ] Error monitoring: Sentry
 - [ ] Pre-launch bug bash with 20 invited testers in Yaoundé
+- [ ] WhatsApp template livraison_assignee EN: rejected INCORRECT_CATEGORY. Propose a strictly transactional EN wording, show me first, then submit as livraison_assignee_v2 (en, UTILITY). Until then EN riders get the FR text.
+- [ ] Remove unused jose dependency (next push).
+- [ ] Meta display name "Tchop et Ndjoka" still not applied: re-register if still "Kamit limited" on 18 Dec; else Meta support.
+- [ ] Step 3e: switch WHATSAPP_PROVIDER=meta once code_connexion + order templates are approved.
 
 ---
 
