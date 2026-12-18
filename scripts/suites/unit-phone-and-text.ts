@@ -8,6 +8,7 @@ import { normalizePhone, samePhone, uniquePhones } from '@/lib/phone'
 import { maskCodes } from '@/lib/messageLog'
 import { guessLang } from '@/lib/whatsapp'
 import { blockedByTestGuard } from '@/lib/testGuard'
+import { smsSenderKind } from '@/lib/sms'
 import {
   normalizeTypedPhone,
   COUNTRIES,
@@ -293,6 +294,18 @@ async function main(): Promise<void> {
     assertEq(sanitizeNickname(''), null, 'empty → null')
     assertEq(sanitizeNickname('<b>Manu</b>'), 'Manu', 'tags are stripped before the checks')
     assertEq(sanitizeNickname('a'.repeat(30)), 'a'.repeat(24), 'capped at 24 chars')
+  })
+
+  await step('smsSenderKind — only senders Twilio can use', () => {
+    assertEq(smsSenderKind('+15005550006'), 'number', 'full international number')
+    assertEq(smsSenderKind(' +447000000001 '), 'number', 'spaces around are fine')
+    assertEq(smsSenderKind('MG' + 'a'.repeat(32)), 'service', 'Messaging Service id')
+    assertEq(smsSenderKind('TchopNdjoka'), 'alpha', 'sender name, 11 chars')
+    assertEq(smsSenderKind('21266'), null, 'bare digits (no +) refused')
+    assertEq(smsSenderKind('447000000001'), null, 'number without + refused')
+    assertEq(smsSenderKind('+1234'), null, 'too short')
+    assertEq(smsSenderKind('TchopNdjokaX'), null, 'sender name over 11 chars')
+    assertEq(smsSenderKind(''), null, 'empty')
   })
 
   finish(SUITE)

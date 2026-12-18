@@ -12,6 +12,8 @@
 //   - 131047 on a free-text send → its template, once
 //   - an immediate refusal (131030) → logged failed + SMS backup
 //   - a template missing in English (132001) → the French one
+//   - a login code: the log keeps only the template's name + language
+//     (never its parameters, never the code), and is never resent
 //
 // 🔴 SAFETY. Nothing reaches Meta or Twilio: globalThis.fetch answers
 // graph.facebook.com and api.twilio.com locally. Every phone is +999.
@@ -150,6 +152,28 @@ async function main(): Promise<void> {
       const langs = metaSends.slice(n).map(b => (b.template as { language?: { code?: string } })?.language?.code)
       assertEq(langs, ['en', 'fr'], 'English refused, French sent')
       await lastLog(closed.phone)
+    })
+    await step('login code: template marker only (name + language), never the code', async () => {
+      const code = '483920'
+      const spec = { name: 'code_connexion', params: [code], button: code, lang: 'fr' as const }
+      await recordInbound(closed.phone, new Date(Date.now() - 25 * 60 * 60 * 1000))
+      const n = metaSends.length
+      const r = await sendWhatsApp(closed.phone, `Votre code : ${code}`, { context: 'verification_code', template: spec })
+      assert(r.ok, 'sent', r.error)
+      assertEq([metaSends[n]?.type, (metaSends[n]?.template as { name?: string })?.name], ['template', 'code_connexion'], 'went as the template')
+      const closedLog = await lastLog(closed.phone)
+      assertEq(closedLog?.template, { name: 'code_connexion', lang: 'fr', sent: true, redacted: true }, 'window closed → marker, sent')
+      assert(!JSON.stringify(closedLog).includes(code), 'the code is nowhere in the row')
+
+      await recordInbound(open.phone)
+      const r2 = await sendWhatsApp(open.phone, `Your code: ${code}`, { context: 'verification_code', template: { ...spec, lang: 'en' } })
+      assert(r2.ok, 'sent', r2.error)
+      const openLog = await lastLog(open.phone)
+      assertEq(openLog?.template, { name: 'code_connexion', lang: 'en', sent: false, redacted: true }, 'window open → free text, marker kept as fallback')
+      assert(!JSON.stringify(openLog).includes(code), 'the code is nowhere in the row')
+      const m = metaSends.length
+      await applyDeliveryStatus({ providerId: openLog?.twilio_sid as string, status: 'failed', errorCode: '131047', tag: '[test]' })
+      assertEq(metaSends.length, m, '131047 → no template resend (no code to put in it)')
     })
   } catch (e) {
     assert(false, 'suite crashed', (e as Error).stack)

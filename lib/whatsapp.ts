@@ -216,8 +216,9 @@ async function sendOutsideWindow(to: string, message: string, opts: SendOptions)
 export async function resendWithTemplate(logId: string): Promise<boolean> {
   const { supabaseAdmin } = await import('@/lib/supabaseAdmin')
   const { data: row } = await supabaseAdmin.from('message_log').select('*').eq('id', logId).maybeSingle()
-  const t = row?.template as LoggedTemplate | null | undefined
-  if (!row || !t || t.sent || t.resent) return false
+  const t = row?.template as (LoggedTemplate & { redacted?: boolean }) | null | undefined
+  // A login code's marker has no parameters: nothing to resend.
+  if (!row || !t || t.sent || t.resent || t.redacted || !Array.isArray(t.params)) return false
   await supabaseAdmin.from('message_log').update({ template: { ...t, resent: true } }).eq('id', logId)
   const lang = t.lang ?? await getLangByPhone(row.to_number as string)
   const r = await sendWhatsAppRaw(row.to_number as string, (row.body as string) ?? '', {

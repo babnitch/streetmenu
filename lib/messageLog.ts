@@ -13,7 +13,7 @@
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { RETRYABLE_CONTEXTS } from '@/lib/messageRetry'
 import { SITE_URL } from '@/lib/siteUrl'
-import type { TemplateSpec, LoggedTemplate } from '@/lib/whatsapp/templateTypes'
+import { templateMarker, type TemplateSpec, type LoggedTemplate } from '@/lib/whatsapp/templateTypes'
 import type { ProviderName } from '@/lib/whatsapp/providers/types'
 
 // Bodies are kept for the admin log preview and for debugging a failed
@@ -150,8 +150,11 @@ export async function logMessage(input: LogInput): Promise<string | null> {
         // only for Meta sends, so Twilio logging works before that SQL.
         ...(input.provider === 'meta' ? {
           provider: 'meta',
-          // Never a code: not for login codes nor messages with secrets.
-          template: input.loggedTemplate && !input.secrets?.length && input.context !== 'verification_code' ? input.loggedTemplate : null,
+          // Never a code: a login code keeps only the template's name and
+          // language; a message with secrets keeps nothing.
+          template: !input.loggedTemplate || input.secrets?.length ? null
+            : input.context === 'verification_code' ? templateMarker(input.loggedTemplate)
+            : input.loggedTemplate,
         } : {}),
       })
       .select('id')

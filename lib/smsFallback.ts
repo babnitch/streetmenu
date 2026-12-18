@@ -4,8 +4,8 @@
 // that it could not deliver it:
 //   63016 — outside the 24-hour window (the person hasn't written to us);
 //   63015 — on the trial, the number hasn't joined the Twilio sandbox.
-// For those two, and only for the messages that matter most, one SMS goes
-// out instead (message_log.fallback_sent_at makes it once only):
+// For those (and the Meta codes below), and only for the messages that
+// matter most, one SMS goes out instead — a login code on any failure (message_log.fallback_sent_at makes it once only):
 //   - login codes, customer and team (the still-valid code, within the send
 //     limits — team codes outside the daily cap);
 //   - payment confirmed (customer) and new paid order (restaurant);
@@ -26,7 +26,11 @@ import { SITE_URL } from '@/lib/siteUrl'
 // 131026 (undeliverable), 131030 (test number: recipient not allowed);
 // no_template (Meta, window closed and this message has no template).
 // 132001 (the template isn't approved in any language we tried).
-export const FALLBACK_ERROR_CODES = new Set(['63016', '63015', '131047', '131026', '131030', '132001', 'no_template'])
+// 131042 (Meta: a problem with the account's payment method).
+export const FALLBACK_ERROR_CODES = new Set(['63016', '63015', '131047', '131026', '131030', '131042', '132001', 'no_template'])
+// A login code is useless late: any WhatsApp failure gets the SMS, except a
+// daily cap (Twilio 63038), which an SMS would only add to.
+const NO_CODE_FALLBACK = new Set(['63038'])
 const STALE_MS = 30 * 60 * 1000
 const BASE_URL = SITE_URL
 
@@ -115,14 +119,20 @@ async function bookingText(
     `Tchop & Ndjoka: booking confirmed #${code} — ${ev.title}, ${when}. Details: ${BASE_URL}/events/${ev.id}`, lang) }
 }
 
-// Called from the Twilio delivery callback for a failed WhatsApp message.
+export function fallbackApplies(context: string | null, errorCode: string | null): boolean {
+  if (context === 'verification_code') return !errorCode || !NO_CODE_FALLBACK.has(errorCode)
+  return !!errorCode && FALLBACK_ERROR_CODES.has(errorCode)
+}
+
+// Called from the delivery callback (Twilio / Meta webhook) for a failed
+// WhatsApp message, and at send time for an immediate Meta refusal.
 export async function smsFallbackForLog(logId: string, errorCode: string | null): Promise<FallbackOutcome> {
-  if (!errorCode || !FALLBACK_ERROR_CODES.has(errorCode)) return 'skipped'
   try {
     const { data } = await supabaseAdmin.from('message_log')
       .select('id, channel, context, to_number, related_id, body, fallback_sent_at, created_at').eq('id', logId).maybeSingle()
     const row = data as LogRow | null
-    if (!row || row.channel !== 'whatsapp' || row.fallback_sent_at) return 'skipped'
+    if (!row || !fallbackApplies(row.context, errorCode)) return 'skipped'
+    if (row.channel !== 'whatsapp' || row.fallback_sent_at) return 'skipped'
     if (Date.now() - new Date(row.created_at).getTime() > STALE_MS) return 'skipped'
 
     const phone = row.to_number.replace(/^whatsapp:/i, '')

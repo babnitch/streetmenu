@@ -187,8 +187,12 @@ For the *what* of the product see `FUNCTIONAL-SPEC.md`. For the *how* see `TECHN
 - [ ] Pre-launch bug bash with 20 invited testers in Yaoundé
 - [ ] WhatsApp template livraison_assignee EN: rejected INCORRECT_CATEGORY. Propose a strictly transactional EN wording, show me first, then submit as livraison_assignee_v2 (en, UTILITY). Until then EN riders get the FR text.
 - [x] Remove unused jose dependency.
-- [ ] Meta display name "Tchop et Ndjoka" still not applied: re-register if still "Kamit limited" on 18 Dec; else Meta support.
-- [ ] Step 3e: switch WHATSAPP_PROVIDER=meta once code_connexion + order templates are approved.
+- [x] Meta display name "Tchop et Ndjoka" (done 2026-12-18: applied on the bot number)
+- [x] Step 3e: switch WHATSAPP_PROVIDER=meta (done 2026-12-18: production on Meta, login code + "aide" tested OK)
+- [ ] Meta on Preview too (META_* + WHATSAPP_PROVIDER=meta, Preview only)
+- [ ] Update WhatsApp number on Facebook page, posters/QR codes, marketing kit
+- [ ] WhatsApp business profile: logo, description, website, email
+- [ ] Twilio cleanup: remove TwiML Bin from the UK number, delete call recordings
 
 ---
 

@@ -2,8 +2,11 @@
 // database.
 //
 // What it pins:
-//   - only 63016 / 63015 trigger it, once per message (fallback_sent_at);
-//   - a customer login code goes by SMS with the still-valid code;
+//   - for most messages only listed codes trigger it (63016 / 63015, Meta
+//     131042…), once per message (fallback_sent_at);
+//   - a customer login code goes by SMS with the still-valid code on ANY
+//     WhatsApp failure (except a 63038 daily cap), incl. a failure Meta
+//     reports later through its webhook (131042, payment method);
 //   - payment confirmed (customer) and new paid order (restaurant) get an
 //     SMS; a booking confirmation to the booker does, the organiser's ping
 //     doesn't; other messages and old ones don't;
@@ -62,15 +65,34 @@ async function main(): Promise<void> {
       assertEq((await codeChannel('nope')).status, 400, 'code-channel: a bad ticket → 400')
       assertEq((await codeChannel(ticket)).channel, 'whatsapp', 'code-channel: still WhatsApp before any SMS')
       const id = await waLog(cust.phone, 'verification_code', null, 'Tchop & Ndjoka\nVotre code de vérification : ••••••')
-      assertEq(await smsFallbackForLog(id, '30008'), 'skipped', 'another error code → no SMS')
+      assertEq(await smsFallbackForLog(id, '63038'), 'skipped', 'daily cap 63038 → no SMS')
       const before = smsSends.length
-      assertEq(await smsFallbackForLog(id, '63016'), 'sent', '63016 → SMS')
+      assertEq(await smsFallbackForLog(id, '30008'), 'sent', 'any other error code → SMS')
       const sms = smsSends[smsSends.length - 1]
       assert(smsSends.length === before + 1 && !/^whatsapp:/.test(sms.to) && sms.body.includes('246810'), 'one SMS, plain number, with the code')
       assertEq(await smsFallbackForLog(id, '63016'), 'skipped', 'a repeated report sends nothing more')
       const { data } = await sb.from('message_log').select('fallback_sent_at').eq('id', id).single()
       assert(!!(data as { fallback_sent_at: string | null }).fallback_sent_at, 'fallback_sent_at set')
       assertEq((await codeChannel(ticket)).channel, 'sms', 'code-channel: the login screen now sees SMS')
+    })
+
+    await step('login code refused later by Meta (webhook 131042) → one SMS', async () => {
+      const { applyDeliveryStatus } = await import('@/lib/messageStatus')
+      const who = await makeCustomer({ suiteNo: 64, name: 'Fallback Meta' })
+      await sb.from('verification_codes').delete().eq('phone', who.phone)
+      await sb.from('verification_codes').insert({ phone: who.phone, code: '975310', expires_at: new Date(Date.now() + 600_000).toISOString(), used: false } as never)
+      const wamid = `wamid.fallback.${Date.now()}`
+      const { data, error } = await sb.from('message_log').insert({
+        direction: 'outbound', channel: 'whatsapp', provider: 'meta', from_number: '+10000000000', to_number: who.phone,
+        body: 'Tchop & Ndjoka\nVotre code de vérification : ••••••', status: 'queued', context: 'verification_code', twilio_sid: wamid,
+      } as never).select('id').single()
+      if (error || !data) throw new Error(`log insert: ${error?.message}`)
+      const before = smsSends.length
+      await applyDeliveryStatus({ providerId: wamid, status: 'failed', errorCode: '131042', errorMessage: 'Business eligibility payment issue', tag: '[test]' })
+      assertEq(smsSends.length, before + 1, 'one SMS')
+      assert(smsSends[smsSends.length - 1]?.body.includes('975310'), 'with the still-valid code')
+      await applyDeliveryStatus({ providerId: wamid, status: 'failed', errorCode: '131042', tag: '[test]' })
+      assertEq(smsSends.length, before + 1, 'a repeated webhook sends nothing more')
     })
 
     await step('paid order: customer and restaurant get an SMS (63015 too)', async () => {
@@ -83,6 +105,10 @@ async function main(): Promise<void> {
       const v = await waLog(owner.phone, 'payment_confirmation', order.id)
       assertEq(await smsFallbackForLog(v, '63016'), 'sent', 'restaurant → SMS')
       assert(/commande payée|paid order/.test(smsSends[smsSends.length - 1].body), 'restaurant SMS says new paid order')
+      const m = await waLog(cust.phone, 'payment_confirmation', order.id)
+      assertEq(await smsFallbackForLog(m, '131042'), 'sent', 'Meta payment issue 131042 → SMS')
+      const x = await waLog(cust.phone, 'payment_confirmation', order.id)
+      assertEq(await smsFallbackForLog(x, '30008'), 'skipped', 'an unlisted code → no SMS (not a login code)')
     })
 
     await step('booking: the booker gets an SMS, the organiser ping does not', async () => {

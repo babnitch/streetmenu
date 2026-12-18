@@ -18,3 +18,16 @@ export interface LoggedTemplate extends TemplateSpec {
   sent: boolean
   resent?: boolean
 }
+
+// What message_log.template keeps for a login code: only which template and
+// language, never its parameters (they hold the code). Can't be resent.
+export interface TemplateMarker {
+  name: string
+  lang?: 'fr' | 'en'
+  sent: boolean
+  redacted: true
+}
+
+export function templateMarker(t: LoggedTemplate): TemplateMarker {
+  return { name: t.name, ...(t.lang ? { lang: t.lang } : {}), sent: t.sent, redacted: true }
+}

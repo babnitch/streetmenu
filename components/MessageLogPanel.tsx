@@ -29,7 +29,7 @@ export interface MessageRow {
   cost:              number | null
   created_at:        string
   provider?:         'twilio' | 'meta' | null
-  template?:         { name?: string; sent?: boolean } | null
+  template?:         { name?: string; lang?: string; sent?: boolean } | null
 }
 
 interface Stats {
@@ -390,7 +390,7 @@ function MessageRowItem({
             <Meta label={bi('Fournisseur', 'Provider')} value={m.provider === 'meta' ? 'Meta' : 'Twilio'} />
             <Meta label={bi('ID du message', 'Message ID')} value={m.twilio_sid || '—'} mono />
             {m.template?.name && (
-              <Meta label={bi('Modèle Meta', 'Meta template')} value={`${m.template.name}${m.template.sent ? '' : bi(' (secours)', ' (fallback)')}`} mono />
+              <Meta label={bi('Modèle Meta', 'Meta template')} value={`${m.template.name}${m.template.lang ? `/${m.template.lang}` : ''}${m.template.sent ? '' : bi(' (secours)', ' (fallback)')}`} mono />
             )}
           </dl>
 

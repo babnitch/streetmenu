@@ -22,6 +22,20 @@ export function smsConfigured(): boolean {
   return Boolean(SMS_FROM)
 }
 
+// What Twilio accepts as an SMS sender: a full international number
+// (+ and 8–15 digits), a Messaging Service (MG + 32 hex), or a sender name
+// (1–11 letters, digits or spaces, at least one letter). Anything else makes
+// Twilio misread the destination (21211 "+4444…"), so it is refused here.
+export type SmsSenderKind = 'number' | 'service' | 'alpha'
+export function smsSenderKind(value: string): SmsSenderKind | null {
+  const v = value.trim()
+  if (/^\+[1-9]\d{7,14}$/.test(v)) return 'number'
+  if (/^MG[0-9a-f]{32}$/i.test(v)) return 'service'
+  if (/^(?=.*[A-Za-z])[A-Za-z0-9 ]{1,11}$/.test(v)) return 'alpha'
+  return null
+}
+export const SMS_SENDER_INVALID = 'SMS sender invalid (TWILIO_SMS_NUMBER: +international number, MG… service or sender name ≤ 11 chars)'
+
 // Sends a single SMS via Twilio. Always resolves with a SendResult; never
 // throws. Mirrors sendWhatsAppRaw so callers get a uniform shape — including
 // the message_log write on every outcome (see lib/messageLog.ts).
@@ -39,8 +53,16 @@ export async function sendSMS(to: string, message: string, opts: SendOptions = {
     await logMessage({ ...logBase, status: 'failed', errorMessage: 'SMS number not configured' })
     return { ok: false, status: 0, error: 'SMS number not configured' }
   }
+  const kind = smsSenderKind(SMS_FROM)
+  if (!kind) {
+    console.error('[sms] TWILIO_SMS_NUMBER is not a valid SMS sender — not sent')
+    await logMessage({ ...logBase, status: 'failed', errorCode: 'sms_sender_invalid', errorMessage: SMS_SENDER_INVALID })
+    return { ok: false, status: 0, error: SMS_SENDER_INVALID, errorCode: 'sms_sender_invalid' }
+  }
   const url = `https://api.twilio.com/2010-04-01/Accounts/${ACCOUNT_SID}/Messages.json`
-  const body = new URLSearchParams({ From: SMS_FROM, To: destination, Body: message })
+  const body = new URLSearchParams({ To: destination, Body: message })
+  if (kind === 'service') body.set('MessagingServiceSid', SMS_FROM.trim())
+  else body.set('From', SMS_FROM.trim())
 
   const callback = statusCallbackUrl()
   if (callback) body.set('StatusCallback', callback)
