@@ -298,11 +298,11 @@ async function main(): Promise<void> {
 
   await step('smsSenderKind — only senders Twilio can use', () => {
     assertEq(smsSenderKind('+15005550006'), 'number', 'full international number')
-    assertEq(smsSenderKind(' +447000000001 '), 'number', 'spaces around are fine')
+    assertEq(smsSenderKind(' +447700900001 '), 'number', 'spaces around are fine')
     assertEq(smsSenderKind('MG' + 'a'.repeat(32)), 'service', 'Messaging Service id')
     assertEq(smsSenderKind('TchopNdjoka'), 'alpha', 'sender name, 11 chars')
     assertEq(smsSenderKind('21266'), null, 'bare digits (no +) refused')
-    assertEq(smsSenderKind('447000000001'), null, 'number without + refused')
+    assertEq(smsSenderKind('447700900001'), null, 'number without + refused')
     assertEq(smsSenderKind('+1234'), null, 'too short')
     assertEq(smsSenderKind('TchopNdjokaX'), null, 'sender name over 11 chars')
     assertEq(smsSenderKind(''), null, 'empty')
